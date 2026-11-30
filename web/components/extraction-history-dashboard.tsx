@@ -63,13 +63,24 @@ type Props = {
   initialActiveApis?: number;
 };
 
+function getTodayIstDate(): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
 export function ExtractionHistoryDashboard({
-  initialCatalogCount = 11819,
+  initialCatalogCount = 0,
   initialActiveApis = 3,
 }: Props) {
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().slice(0, 10);
-  });
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayIstDate());
   const [availableDates, setAvailableDates] = useState<string[]>([]);
   const [runs, setRuns] = useState<ExtractionRun[]>([]);
   const [summary, setSummary] = useState<DaySummary>({
@@ -148,7 +159,7 @@ export function ExtractionHistoryDashboard({
       cells.push(null);
     }
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getTodayIstDate();
 
     for (let day = 1; day <= daysInMonth; day++) {
       const monthStr = String(viewMonth + 1).padStart(2, "0");
@@ -198,7 +209,9 @@ export function ExtractionHistoryDashboard({
             failedCount: 0,
             sourceYields: { LinkedIn: 0, Naukri: 0, Indeed: 0 },
           });
-          if (data.catalogPostings) setCatalogPostings(data.catalogPostings);
+          if (typeof data.catalogPostings === "number" && data.catalogPostings > 0) {
+            setCatalogPostings(data.catalogPostings);
+          }
           if (data.activeSourcingApis) setActiveSourcingApis(data.activeSourcingApis);
           setLastRefreshedAt(
             new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
@@ -233,7 +246,7 @@ export function ExtractionHistoryDashboard({
     fetchData(date);
   };
 
-  const isToday = selectedDate === new Date().toISOString().slice(0, 10);
+  const isToday = selectedDate === getTodayIstDate();
   const formattedSelectedDate = new Date(selectedDate + "T00:00:00").toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -448,7 +461,7 @@ export function ExtractionHistoryDashboard({
                     <button
                       type="button"
                       onClick={() => {
-                        const todayStr = new Date().toISOString().slice(0, 10);
+                        const todayStr = getTodayIstDate();
                         handleSelectDate(todayStr);
                         setShowCalendar(false);
                       }}

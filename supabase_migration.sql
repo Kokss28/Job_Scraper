@@ -328,3 +328,43 @@ grant execute on function public.is_active_user() to authenticated;
 grant execute on function public.claim_scrape_run() to service_role;
 grant execute on function public.admin_set_user_role(uuid, text) to authenticated;
 grant execute on function public.admin_set_user_active(uuid, boolean) to authenticated;
+
+-- ============================================================================
+-- 5. EXTRACTION HISTORY LEDGER TABLE
+-- Cloud audit ledger for live scraping batches across Local, CI, and Vercel
+-- ============================================================================
+create table if not exists public.extraction_history (
+  id bigint generated always as identity primary key,
+  run_key text not null unique,
+  extraction_date text not null,
+  extraction_time_ist text not null,
+  extraction_time_utc text not null,
+  domain text,
+  slot text,
+  keywords text,
+  location text,
+  sources text,
+  jobs_extracted_now integer not null default 0,
+  new_jobs_added integer not null default 0,
+  total_database_jobs integer not null default 0,
+  yield_linkedin integer not null default 0,
+  yield_naukri integer not null default 0,
+  yield_indeed integer not null default 0,
+  duration_seconds double precision not null default 0,
+  status text not null default 'SUCCESS',
+  batch_csv_file text,
+  batch_csv_path text,
+  error_notes text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_extraction_history_date on public.extraction_history (extraction_date desc);
+create index if not exists idx_extraction_history_created on public.extraction_history (created_at desc);
+
+alter table public.extraction_history enable row level security;
+grant all on public.extraction_history to service_role;
+grant usage, select on sequence public.extraction_history_id_seq to service_role;
+grant select on public.extraction_history to anon, authenticated;
+drop policy if exists "allow public read on extraction_history" on public.extraction_history;
+create policy "allow public read on extraction_history" on public.extraction_history
+  for select using (true);

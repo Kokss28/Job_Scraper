@@ -194,3 +194,68 @@ def test_record_extraction_run(tmp_path, monkeypatch):
         assert r["Status"] == "SUCCESS"
         assert r["Batch_CSV_File"] == "Jobs_Python_120000.csv"
 
+
+def test_sync_run_to_supabase_merges_and_dedupes(tmp_path, monkeypatch):
+    import json
+    from pipeline.audit_logger import sync_run_to_supabase, _merge_history_rows
+
+    test_data_dir = tmp_path / "Data"
+    test_history = test_data_dir / "extraction_history.csv"
+    monkeypatch.setattr("pipeline.audit_logger.DATA_DIR", test_data_dir)
+    monkeypatch.setattr("pipeline.audit_logger.HISTORY_CSV_PATH", test_history)
+
+    uploaded = {}
+
+    class _FakeBucket:
+        def upload(self, path, file, file_options=None):
+            uploaded[path] = json.loads(file.decode("utf-8"))
+
+        def download(self, path):
+            if path in uploaded:
+                return json.dumps(uploaded[path]).encode("utf-8")
+            raise FileNotFoundError(path)
+
+    class _FakeStorage:
+        def list_buckets(self):
+            return [type("B", (), {"name": "extraction-history"})()]
+
+        def from_(self, name):
+            return _FakeBucket()
+
+    class _FakeClient:
+        storage = _FakeStorage()
+
+        def table(self, name):
+            raise RuntimeError("SQL table disabled in mock")
+
+    monkeypatch.setattr("pipeline.audit_logger._get_supabase_client", lambda: _FakeClient())
+
+    entry1 = {
+        "Extraction_Time_IST": "2026-11-30 04:23:03 PM IST",
+        "Extraction_Time_UTC": "2026-11-30 10:53:03 UTC",
+        "Domain": "Data & Analytics",
+        "Slot": "Slot 0",
+        "Keywords": "Business Analyst",
+        "Location": "India",
+        "Sources": "Linkedin, Naukri, Indeed",
+        "Jobs_Extracted_Now": 24,
+        "New_Jobs_Added": 24,
+        "Total_Database_Jobs": 15691,
+        "Yield_LinkedIn": 8,
+        "Yield_Naukri": 8,
+        "Yield_Indeed": 8,
+        "Duration_Seconds": "178.8",
+        "Status": "SUCCESS",
+        "Batch_CSV_File": "Jobs_Data_Analytics_162303.csv",
+        "Batch_CSV_Path": "Data/Date/2026-11-30/Jobs_Data_Analytics_162303.csv",
+        "Error_Notes": "apikey=secret123",
+    }
+
+    assert sync_run_to_supabase(entry1, merge_local_csv=False) is True
+    # Duplicate sync should remain deduplicated at 1 run and redact secret
+    assert sync_run_to_supabase(entry1, merge_local_csv=False) is True
+    assert uploaded["history.json"]["total_runs"] == 1
+    assert uploaded["history.json"]["runs"][0]["Error_Notes"] == "apikey=[REDACTED]"
+    merged_twice = _merge_history_rows(uploaded["history.json"]["runs"], [entry1])
+    assert len(merged_twice) == 1
+
