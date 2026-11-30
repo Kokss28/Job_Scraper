@@ -5,10 +5,11 @@
 
 import logging
 import json
+import os
 import re
 import time
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import urljoin, quote_plus, urlparse, urlunparse
 
@@ -753,6 +754,13 @@ def extract_company(
     element: Any
 ) -> str:
 
+    jsonld_company = _extract_jsonld_company(
+        element
+    )
+
+    if jsonld_company != NOT_SPECIFIED:
+        return jsonld_company
+
     selectors = [
 
         "a.comp-name",
@@ -1016,6 +1024,24 @@ def _jsonld_records(
             )
 
     return records
+
+
+def _extract_jsonld_company(
+    element: Any
+) -> str:
+
+    for record in _jsonld_records(element):
+        org = record.get("hiringOrganization")
+        name = ""
+        if isinstance(org, dict):
+            name = str(org.get("name") or "")
+        elif isinstance(org, str):
+            name = org
+        cleaned = clean_company(name)
+        if cleaned and cleaned != NOT_SPECIFIED:
+            return cleaned
+
+    return NOT_SPECIFIED
 
 
 def _extract_jsonld_skills(
@@ -1734,6 +1760,16 @@ def extract_job_from_card(
             card
         )
 
+        if location == NOT_SPECIFIED:
+            try:
+                from pipeline.normalizer import _extract_naukri_location_from_url
+
+                url_location = _extract_naukri_location_from_url(url)
+                if url_location:
+                    location = url_location
+            except Exception:
+                pass
+
         experience = (
             extract_experience_from_url(
                 url
@@ -1853,6 +1889,8 @@ def extract_job_from_card(
             "full_description": normalize_value(
                 description
             ),
+
+            "collected_at": datetime.now(timezone.utc).isoformat(),
 
             "link": url,
 
@@ -2491,10 +2529,11 @@ def collect_naukri_jobs(
                 )
 
                 # ------------------------------------------------
-                # Optional detail page (budgeted up to 20 to prevent timeout)
+                # Optional detail page (configurable budget to prevent timeouts)
                 # ------------------------------------------------
 
-                if enable_detail_pages and detail_enrichment_count < 20:
+                max_detail_budget = int(os.getenv("NAUKRI_MAX_DETAIL_ENRICHMENT", "40"))
+                if enable_detail_pages and detail_enrichment_count < max_detail_budget:
 
                     link = job.get(
                         "link"

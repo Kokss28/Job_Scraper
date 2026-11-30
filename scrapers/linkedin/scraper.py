@@ -1860,16 +1860,17 @@ def enrich_job(
 
     try:
         response = None
-        for attempt in range(1, 4):
+        for attempt in range(1, 5):
             response = safe_fetch_get(
                 target_url,
                 timeout=30
             )
             status = getattr(response, "status_code", None)
-            if status == 429:
-                wait_time = 2.5 * attempt
+            if status in (429, 503):
+                wait_time = min(15.0, 2.5 * (2 ** (attempt - 1))) + random.uniform(0.5, 1.8)
                 logger.warning(
-                    "Detail page returned HTTP 429 (rate limit). Backing off for %.1fs (attempt %d/3)...",
+                    "Detail page returned HTTP %s (rate limit). Backing off for %.1fs (attempt %d/4)...",
+                    status,
                     wait_time,
                     attempt
                 )
@@ -1890,8 +1891,9 @@ def enrich_job(
             status is not None
             and status >= 400
         ):
-            # Fallback to original url if guest endpoint returned error
+            # Fallback to original url with small jitter if guest endpoint returned error
             if target_url != url:
+                time.sleep(random.uniform(1.0, 2.2))
                 response = safe_fetch_get(url, timeout=30)
                 status = getattr(response, "status_code", None)
 

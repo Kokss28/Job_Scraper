@@ -107,23 +107,91 @@ INDIAN_CITY_TO_STATE = {
     "Ahmedabad": "Gujarat",
     "Bengaluru": "Karnataka",
     "Bangalore": "Karnataka",
+    "Bhopal": "Madhya Pradesh",
     "Bhubaneswar": "Odisha",
+    "Chandigarh": "Chandigarh",
     "Chennai": "Tamil Nadu",
     "Coimbatore": "Tamil Nadu",
+    "Cuttack": "Odisha",
+    "Dehradun": "Uttarakhand",
     "Delhi": "Delhi",
+    "Delhi NCR": "Delhi",
+    "Ernakulam": "Kerala",
+    "Erode": "Tamil Nadu",
     "Faridabad": "Haryana",
+    "Gandhinagar": "Gujarat",
+    "Ghaziabad": "Uttar Pradesh",
+    "Greater Noida": "Uttar Pradesh",
+    "Guntur": "Andhra Pradesh",
     "Gurgaon": "Haryana",
     "Gurugram": "Haryana",
+    "Guwahati": "Assam",
+    "Hubballi": "Karnataka",
     "Hyderabad": "Telangana",
+    "Indore": "Madhya Pradesh",
     "Jaipur": "Rajasthan",
+    "Jalandhar": "Punjab",
+    "Jamshedpur": "Jharkhand",
+    "Kanpur": "Uttar Pradesh",
+    "Kochi": "Kerala",
     "Kolkata": "West Bengal",
     "Lucknow": "Uttar Pradesh",
+    "Ludhiana": "Punjab",
+    "Madhubani": "Bihar",
+    "Madurai": "Tamil Nadu",
+    "Mangalore": "Karnataka",
+    "Mangaluru": "Karnataka",
+    "Mohali": "Punjab",
     "Mumbai": "Maharashtra",
+    "Mysore": "Karnataka",
+    "Mysuru": "Karnataka",
+    "Nagpur": "Maharashtra",
+    "Nashik": "Maharashtra",
+    "Navi Mumbai": "Maharashtra",
+    "New Delhi": "Delhi",
     "Noida": "Uttar Pradesh",
+    "Panchkula": "Haryana",
+    "Patna": "Bihar",
+    "Pondicherry": "Puducherry",
+    "Puducherry": "Puducherry",
     "Pune": "Maharashtra",
+    "Raipur": "Chhattisgarh",
+    "Rajkot": "Gujarat",
     "Ranchi": "Jharkhand",
+    "Salem": "Tamil Nadu",
+    "Secunderabad": "Telangana",
+    "Surat": "Gujarat",
+    "Thane": "Maharashtra",
+    "Thiruvananthapuram": "Kerala",
+    "Thrissur": "Kerala",
+    "Tiruchirappalli": "Tamil Nadu",
+    "Tirupati": "Andhra Pradesh",
+    "Trichy": "Tamil Nadu",
+    "Trivandrum": "Kerala",
+    "Udaipur": "Rajasthan",
+    "Vadodara": "Gujarat",
+    "Varanasi": "Uttar Pradesh",
+    "Vellore": "Tamil Nadu",
+    "Vijayawada": "Andhra Pradesh",
     "Visakhapatnam": "Andhra Pradesh",
+    "Warangal": "Telangana",
 }
+
+_CANONICAL_CITY_NAMES = {
+    "Bangalore": "Bengaluru",
+    "Gurgaon": "Gurugram",
+    "Mysore": "Mysuru",
+    "Mangalore": "Mangaluru",
+    "Trivandrum": "Thiruvananthapuram",
+    "Trichy": "Tiruchirappalli",
+}
+
+_CITY_SLUG_MAP = {
+    re.sub(r"[^a-z0-9]+", "-", city.lower()).strip("-"): _CANONICAL_CITY_NAMES.get(city, city)
+    for city in INDIAN_CITY_TO_STATE
+}
+_CITY_SLUG_MAP["remote"] = "Remote"
+_CITY_SLUG_MAP["work-from-home"] = "Remote"
 
 STATE_ABBR_MAP: Dict[str, str] = {
     "KA": "Karnataka",
@@ -919,6 +987,121 @@ def _normalize_linkedin_location(
 # NAUKRI LOCATION NORMALIZATION
 # ============================================================
 
+def _extract_naukri_location_from_url(link: str) -> str:
+    """
+    Fallback: parse trailing city tokens from a Naukri job URL slug
+    before `-X-to-Y-years-<id>` (or `-<id>`).
+    Only used when neither `location` nor separate location fields are present.
+    """
+    text = _clean(link)
+    if not text or "naukri.com" not in text.lower():
+        return ""
+
+    slug = text.split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1].lower()
+    slug = re.sub(r"^job-listings-", "", slug)
+
+    # Strip experience + numeric job id suffix, or bare numeric job id
+    stripped = re.sub(r"-\d+-to-\d+-years?-\d+$", "", slug)
+    if stripped == slug:
+        stripped = re.sub(r"-\d{6,}$", "", slug)
+    if stripped == slug:
+        return ""
+
+    tokens = [t for t in stripped.split("-") if t]
+    # Remove trailing qualifier tokens that wrap Naukri city slugs
+    while tokens and tokens[-1] in {"india", "areas"}:
+        if len(tokens) >= 2 and tokens[-2:] == ["all", "areas"]:
+            tokens = tokens[:-2]
+        elif len(tokens) >= 2 and tokens[-2:] == ["all", "india"]:
+            tokens = tokens[:-2]
+        else:
+            break
+
+    matched: List[str] = []
+    idx = len(tokens)
+    while idx > 0:
+        matched_here = None
+        step = 0
+        for width in (3, 2, 1):
+            if idx - width < 0:
+                continue
+            cand = "-".join(tokens[idx - width : idx])
+            if cand in _CITY_SLUG_MAP:
+                matched_here = _CITY_SLUG_MAP[cand]
+                step = width
+                break
+        if matched_here:
+            if matched_here not in matched:
+                matched.append(matched_here)
+            idx -= step
+            continue
+        if tokens[idx - 1] == "hybrid":
+            idx -= 1
+            continue
+        break
+
+    if not matched:
+        return ""
+
+    matched.reverse()
+    return ", ".join(matched)
+
+
+def _extract_city_from_description(
+    description: str,
+    known_state: str = NOT_SPECIFIED,
+) -> Tuple[str, str]:
+    """
+    Recover Indian city (and inferred state) from job description text
+    when structured location metadata only supplies a state or 'India'.
+    """
+    text = _clean(description)
+    if not text or text == NOT_SPECIFIED:
+        return (NOT_SPECIFIED, known_state)
+
+    cities_by_len = sorted(INDIAN_CITY_TO_STATE.keys(), key=len, reverse=True)
+    known_state_clean = _clean(known_state)
+    has_state = bool(known_state_clean and known_state_clean != NOT_SPECIFIED)
+
+    def _pick_city_from_segment(segment: str, enforce_state: bool) -> Optional[str]:
+        seg_clean = _clean(segment)
+        if not seg_clean or seg_clean.startswith("["):
+            return None
+        for cand in cities_by_len:
+            if re.search(rf"\b{re.escape(cand)}\b", seg_clean, flags=re.I):
+                canon = _CANONICAL_CITY_NAMES.get(cand, cand)
+                cand_state = INDIAN_CITY_TO_STATE.get(cand) or INDIAN_CITY_TO_STATE.get(canon, NOT_SPECIFIED)
+                if enforce_state and has_state and cand_state != known_state_clean:
+                    continue
+                return canon
+        if re.search(r"\bremote\b", seg_clean, flags=re.I):
+            return "Remote"
+        return None
+
+    # 1. Explicit metadata headers at top of description
+    header_patterns = [
+        r"\bCity\s*[:\-]\s*([^:\n|]{2,45})",
+        r"\bWork\s*Location\s*[:\-]\s*([^:\n|]{2,60})",
+        r"\bLocations?\s*[:\-]\s*([^:\n|]{2,60})",
+        r"\b(?:Hybrid|Onsite|Remote)\s*\[([^\]]{2,40})\]",
+    ]
+    for pattern in header_patterns:
+        for match in re.finditer(pattern, text[:1200], flags=re.I):
+            segment = re.split(r"\b(?:State|Province|Posting|Job|Employment|Category|Experience|Salary|Work Mode)\b", match.group(1), maxsplit=1, flags=re.I)[0]
+            picked = _pick_city_from_segment(segment, enforce_state=False)
+            if picked:
+                resolved_state = known_state_clean if has_state else INDIAN_CITY_TO_STATE.get(picked, NOT_SPECIFIED)
+                return (picked, resolved_state)
+
+    # 2. Match known city matching the known state inside the opening paragraph
+    if has_state:
+        picked = _pick_city_from_segment(text[:1000], enforce_state=True)
+        if picked and picked != "Remote":
+            return (picked, known_state_clean)
+
+    return (NOT_SPECIFIED, known_state)
+
+
 def _normalize_naukri_location(
     raw_job: Dict[str, Any],
 ) -> Tuple[str, str, str]:
@@ -934,6 +1117,9 @@ def _normalize_naukri_location(
     location = _clean(
         location
     )
+
+    if location.lower() == NOT_SPECIFIED.lower():
+        location = ""
 
     # --------------------------------------------------------
     # If complete location is unavailable,
@@ -979,6 +1165,10 @@ def _normalize_naukri_location(
         elif country != NOT_SPECIFIED:
 
             location = country
+
+    if not location:
+        link = _first_value(raw_job, "link", "url", "job_url", default="")
+        location = _extract_naukri_location_from_url(link)
 
     location = _normalize_india_suffix(
         location
@@ -2337,6 +2527,17 @@ def normalize(
     if "indeed" in source:
         fields = _extract_common_fields(data)
         city, state, country = _normalize_linkedin_location(data)
+        if city == NOT_SPECIFIED:
+            recovered_city, recovered_state = _extract_city_from_description(
+                fields["full_description"],
+                known_state=state,
+            )
+            if recovered_city != NOT_SPECIFIED:
+                city = recovered_city
+                if state == NOT_SPECIFIED and recovered_state != NOT_SPECIFIED:
+                    state = recovered_state
+                if country == NOT_SPECIFIED:
+                    country = "India"
         return UnifiedJob(
             job_id=fields["job_id"],
             source="Indeed",

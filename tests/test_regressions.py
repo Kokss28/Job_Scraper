@@ -62,3 +62,74 @@ def test_naukri_url_wins_over_fractional_experience():
     })
     assert job.min_experience_years == "0"
     assert job.max_experience_years == "1"
+
+
+def test_naukri_location_recovers_from_url_slug_when_missing():
+    job = normalize_naukri_job({
+        "title": "Data Analyst",
+        "company": "Peroptyx",
+        "url": "https://www.naukri.com/job-listings-data-analyst-odia-speaker-india-peroptyx-bhubaneswar-0-to-5-years-201126029841",
+    })
+    assert job.city == "Bhubaneswar"
+    assert job.state == "Odisha"
+    assert job.country == "India"
+    assert job.min_experience_years == "0"
+    assert job.max_experience_years == "5"
+
+
+def test_naukri_multicity_and_remote_url_location_recovery():
+    from pipeline.normalizer import normalize
+
+    multi = normalize({
+        "source": "Naukri",
+        "title": "Data Analyst",
+        "url": "https://www.naukri.com/job-listings-data-analyst-epam-systems-hyderabad-chennai-bengaluru-3-to-8-years-201126025035",
+    })
+    assert multi.city == "Hyderabad, Chennai, Bengaluru"
+    assert multi.country == "India"
+
+    remote = normalize({
+        "source": "Naukri",
+        "title": "Data Analyst",
+        "url": "https://www.naukri.com/job-listings-data-analyst-gururo-remote-1-to-3-years-201126504887",
+    })
+    assert remote.city == "Remote"
+    assert remote.country == "India"
+
+
+def test_indeed_recovers_city_from_description_when_state_only():
+    from pipeline.normalizer import normalize
+
+    job = normalize({
+        "source": "Indeed",
+        "job_id": "indeed_in-123",
+        "title": "Associate Engineer",
+        "company": "Wipro",
+        "location": "TS, India",
+        "link": "https://in.indeed.com/viewjob?jk=123",
+        "full_description": "Job Title: ASSOCIATE ENGINEER L1 City: Hyderabad State/Province: Telangana",
+    })
+    assert job.city == "Hyderabad"
+    assert job.state == "Telangana"
+    assert job.country == "India"
+
+
+def test_clean_job_record_resolves_collected_at_and_raw_naukri_dict():
+    from database import clean_job_record
+
+    raw = {
+        "job_id": "naukri_201126029841",
+        "source": "Naukri",
+        "title": "Data Analyst",
+        "company": "Peroptyx",
+        "experience": "0 to 5 years",
+        "link": "https://www.naukri.com/job-listings-data-analyst-odia-speaker-india-peroptyx-bhubaneswar-0-to-5-years-201126029841",
+        "collected_at": "Not Specified",
+    }
+    cleaned = clean_job_record(raw)
+    assert cleaned is not None
+    assert cleaned["collected_at"] != "Not Specified"
+    assert cleaned["collected_at"].startswith("20")
+    assert cleaned["city"] == "Bhubaneswar"
+    assert cleaned["min_experience_years"] == "0"
+    assert cleaned["max_experience_years"] == "5"

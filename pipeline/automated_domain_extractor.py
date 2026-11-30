@@ -310,9 +310,16 @@ def main():
     )
     parser.add_argument(
         "--enable-details",
+        dest="enable_details",
         action="store_true",
-        default=False,
-        help="Enable deep browser detail page fetching (slower, default False for automated cron).",
+        default=os.getenv("AUTOMATED_ENABLE_DETAILS", "").lower() in ("1", "true", "yes"),
+        help="Enable bounded detail page fetching for full descriptions, JSON-LD company names, and education.",
+    )
+    parser.add_argument(
+        "--no-details",
+        dest="enable_details",
+        action="store_false",
+        help="Disable Naukri detail page fetching for faster card-only scraping.",
     )
 
     args = parser.parse_args()

@@ -15,7 +15,12 @@ export async function GET(
 
     const description = await getJobFullDescription(decodeURIComponent(id));
     if (!description) {
-      return NextResponse.json({ success: false, error: "Job description not found" }, { status: 404 });
+      return NextResponse.json({
+        success: true,
+        jobId: id,
+        fullDescription:
+          "Full job description is not stored in our database for this posting. Click 'Open Original Job Posting' below to view complete details on the source website.",
+      });
     }
 
     return NextResponse.json({

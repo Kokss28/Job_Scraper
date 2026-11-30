@@ -1052,6 +1052,26 @@ export function TalentPulseDashboard({
     setJobs(initialJobs);
   }, [initialJobs]);
 
+  const formatAdminJobLocation = (job: UnifiedJobRecord) => {
+    const city = (job.city || "").trim();
+    const state = (job.state || "").trim();
+    const validCity = city && !["not specified", "unknown"].includes(city.toLowerCase());
+    const validState = state && !["not specified", "unknown"].includes(state.toLowerCase());
+    if (validCity && validState) {
+      return city.toLowerCase() === state.toLowerCase() ? city : `${city}, ${state}`;
+    }
+    if (validCity) return city;
+    if (validState) return `${state}, India`;
+    if (
+      job.normalized_location &&
+      job.normalized_location !== "India (Not Specified)" &&
+      !job.normalized_location.toLowerCase().includes("not specified")
+    ) {
+      return job.normalized_location;
+    }
+    return "Location Not Specified";
+  };
+
   const handleSelectJob = async (job: UnifiedJobRecord) => {
     setSelectedJob(job);
     if (!job.full_description || job.full_description === "Not Specified") {
@@ -3303,17 +3323,13 @@ export function TalentPulseDashboard({
 
                       {/* Location */}
                       <td className="py-4 px-4 text-slate-600 font-medium text-xs">
-                        {selectedCity !== "All India"
-                          ? (job.city && job.city.toLowerCase().includes("hybrid") ? `Hybrid - ${selectedCity}` : selectedCity)
-                          : (job.city && job.city !== "Not Specified"
-                              ? `${job.city}${job.state && job.state !== "Not Specified" ? `, ${job.state}` : ""}`
-                              : job.normalized_location || "India")}
+                        {formatAdminJobLocation(job)}
                       </td>
 
                       {/* Experience */}
                       <td className="py-4 px-4">
                         <span className="text-slate-800 font-semibold text-xs bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200 inline-block">
-                          {job.exp_display || `${job.min_experience_years || 0} - ${job.max_experience_years || 5} Years`}
+                          {job.exp_display || "Not Specified"}
                         </span>
                       </td>
 
@@ -3476,8 +3492,7 @@ export function TalentPulseDashboard({
                   {selectedJob.title}
                 </h3>
                 <p className="text-sm font-semibold text-slate-700 mt-0.5">
-                  {selectedJob.company} • {selectedCity !== "All India" ? selectedCity : (selectedJob.city || activeCityNode.name)},{" "}
-                  {selectedCity !== "All India" ? activeCityNode.state : (selectedJob.state || activeCityNode.state)}
+                  {selectedJob.company || "Not Specified"} • {formatAdminJobLocation(selectedJob)}
                 </p>
               </div>
 
@@ -3485,18 +3500,18 @@ export function TalentPulseDashboard({
                 <div>
                   <span className="text-slate-500 font-semibold text-xs">Experience:</span>
                   <p className="font-bold text-slate-900 text-xs mt-0.5">
-                    {selectedJob.exp_display || "Not specified"}
+                    {selectedJob.exp_display || "Not Specified"}
                   </p>
                 </div>
                 <div>
                   <span className="text-slate-500 font-semibold text-xs">Education:</span>
                   <p className="font-bold text-slate-900 text-xs mt-0.5">
-                    {selectedJob.degree_required || "Any Graduate"}
+                    {selectedJob.degree_required || "Not Specified"}
                   </p>
                 </div>
               </div>
 
-              {selectedJob.skills && (
+              {selectedJob.skills && selectedJob.skills.toLowerCase() !== "not specified" && (
                 <div>
                   <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Skills / Keywords:</span>
                   <div className="flex flex-wrap gap-1.5 mt-1.5">
@@ -3521,8 +3536,10 @@ export function TalentPulseDashboard({
                       Loading detailed job description from database...
                     </div>
                   ) : (
-                    <p className="text-xs text-slate-800 mt-1 leading-relaxed max-h-48 overflow-y-auto bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                      {selectedJob.full_description || "No full description available for this position."}
+                    <p className="text-xs text-slate-800 mt-1 leading-relaxed max-h-48 overflow-y-auto bg-slate-50 p-3.5 rounded-xl border border-slate-200 whitespace-pre-wrap">
+                      {selectedJob.full_description && selectedJob.full_description !== "Not Specified"
+                        ? selectedJob.full_description
+                        : "Full description is not stored for this posting. Click 'Open Original Job Posting' below to view complete details."}
                     </p>
                   )}
                 </div>

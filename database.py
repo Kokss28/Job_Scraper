@@ -1,4 +1,6 @@
 import csv
+from datetime import datetime, timezone
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -179,7 +181,7 @@ def import_csv_to_database(target_csv=None):
                 row.get("skills", "Not Specified"),
                 row.get("degree_required", "Not Specified"),
                 row.get("specialization_required", "Not Specified"),
-                row.get("collected_at", "Not Specified"),
+                _resolve_collected_at(row.get("collected_at")),
                 row.get("link", "Not Specified"),
                 row.get("full_description", "Not Specified"),
             )
@@ -324,16 +326,23 @@ def get_supabase_client():
         return None
 
 
+def _resolve_collected_at(raw_value) -> str:
+    """Return a valid timestamp string, never leaving collected_at as Not Specified."""
+    text = str(raw_value or "").strip()
+    if text and text.lower() not in {"not specified", "unknown", "none", "n/a", "null"}:
+        if re.match(r"^(?:19|20)\d{2}-\d{2}-\d{2}", text) or re.match(r"^\d{1,2}/\d{1,2}/(?:19|20)\d{4}", text):
+            return text
+    return datetime.now(timezone.utc).isoformat()
+
+
 def clean_job_record(row: dict) -> dict | None:
     """
     Standardize a job record into a clean dictionary ready for Supabase upsert.
     Ensures all expected database schema columns exist and defaults are applied.
-    Rejects malformed, column-shifted, or missing link records.
+    Normalizes un-normalized raw scraper records and rejects malformed rows.
     """
-    import re
-
-    job_id = (row.get("job_id") or "").strip()
-    link = (row.get("link") or "").strip()
+    job_id = str(row.get("job_id") or row.get("id") or "").strip()
+    link = str(row.get("link") or row.get("url") or row.get("job_url") or "").strip()
 
     # Reject empty ID or empty link
     if not job_id or not link:
@@ -346,6 +355,38 @@ def clean_job_record(row: dict) -> dict | None:
         return None
     if re.match(r"^\d{4}-\d{2}-\d{2}", job_id):
         return None
+
+    # Auto-normalize raw scraper dicts if someone calls sync_jobs() bypassing run_pipeline()
+    needs_location_norm = (
+        (not row.get("city") or str(row.get("city")).strip().lower() == "not specified")
+        and bool(row.get("location") or row.get("locations") or row.get("job_location") or "naukri.com" in link.lower())
+    )
+    needs_exp_norm = (
+        (not row.get("min_experience_years") or str(row.get("min_experience_years")).strip().lower() == "not specified")
+        and bool(row.get("experience") or row.get("experience_required") or "naukri.com" in link.lower())
+    )
+    if needs_location_norm or needs_exp_norm:
+        try:
+            from dataclasses import asdict
+            from pipeline.normalizer import normalize
+
+            source_hint = row.get("source") or (
+                "Naukri" if "naukri.com" in link.lower()
+                else "LinkedIn" if "linkedin.com" in link.lower()
+                else "Indeed" if "indeed." in link.lower()
+                else ""
+            )
+            if source_hint:
+                norm_input = dict(row, source=source_hint, link=link, job_id=job_id)
+                normalized = asdict(normalize(norm_input))
+                for k, v in normalized.items():
+                    existing = row.get(k)
+                    if not existing or str(existing).strip().lower() in {"", "not specified", "none"}:
+                        if v and str(v).strip().lower() != "not specified":
+                            norm_input[k] = v
+                row = norm_input
+        except Exception:
+            pass
 
     return {
         "job_id": job_id,
@@ -360,9 +401,9 @@ def clean_job_record(row: dict) -> dict | None:
         "skills": row.get("skills") or "Not Specified",
         "degree_required": row.get("degree_required") or "Not Specified",
         "specialization_required": row.get("specialization_required") or "Not Specified",
-        "collected_at": row.get("collected_at") or "Not Specified",
+        "collected_at": _resolve_collected_at(row.get("collected_at")),
         "link": link,
-        "full_description": row.get("full_description") or "Not Specified",
+        "full_description": row.get("full_description") or row.get("description") or row.get("job_description") or "Not Specified",
     }
 
 

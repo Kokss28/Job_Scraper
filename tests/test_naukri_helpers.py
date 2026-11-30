@@ -146,3 +146,18 @@ def test_build_search_urls_from_titles_custom_job_age():
 def test_build_search_urls_from_titles_no_job_age():
     urls = build_search_urls_from_titles(['python developer'], job_age=None)
     assert urls == ['https://www.naukri.com/python-developer-jobs']
+
+
+def test_naukri_jsonld_company_overrides_ambiguous_card_badge():
+    import json
+    from scrapers.naukri.scraper import extract_company
+
+    class FakeDetailPage:
+        def __init__(self):
+            payload = json.dumps({"hiringOrganization": {"@type": "Organization", "name": "Dentsu Inc"}})
+            self.body = f"<script type='application/ld+json'>{payload}</script>".encode("utf-8")
+
+        def css(self, selector):
+            return []
+
+    assert extract_company(FakeDetailPage()) == "Dentsu Inc"

@@ -61,9 +61,10 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           NAUKRI_HEADLESS: "true"
+          NAUKRI_MAX_DETAIL_ENRICHMENT: "25"
           PYTHONUNBUFFERED: "1"
         run: |
-          EXTRA_ARGS=""
+          EXTRA_ARGS="--enable-details"
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             EXTRA_ARGS="$EXTRA_ARGS --dry-run"
           fi

@@ -19,12 +19,193 @@ if hasattr(sys.stderr, "reconfigure"):
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
+from datetime import datetime, timezone
 import pandas as pd
 from database import import_csv_to_database, get_supabase_client
 from scrapers.naukri.scraper import fetch_page as fetch_naukri_page, enrich_job_from_detail as enrich_naukri_detail
 from scrapers.linkedin.scraper import enrich_job as enrich_linkedin_job
 from ml.ml_predictor import predict_degree, predict_specialization
-from pipeline.normalizer import _extract_skills_from_text, _extract_experience_range
+from pipeline.normalizer import (
+    NOT_SPECIFIED,
+    _extract_city_from_description,
+    _extract_experience_range,
+    _extract_skills_from_text,
+    _normalize_naukri_location,
+)
+
+
+def repair_metadata_in_supabase(batch_size: int = 100) -> dict:
+    """
+    Backfill missing collected_at timestamps, Naukri URL-derived locations/experience,
+    and Indeed description-derived cities directly inside Supabase Cloud.
+    """
+    supabase = get_supabase_client()
+    if not supabase:
+        print("[Error] Supabase client could not be initialized.")
+        return {"naukri_repaired": 0, "indeed_repaired": 0}
+
+    print("=" * 70)
+    print("SUPABASE METADATA REPAIR (TIMESTAMPS, NAUKRI SLUGS, INDEED CITIES)")
+    print("=" * 70)
+
+    def _upsert_updates(updates: list[dict]) -> int:
+        saved = 0
+        for i in range(0, len(updates), batch_size):
+            chunk = updates[i : i + batch_size]
+            supabase.table("jobs").upsert(chunk, on_conflict="job_id").execute()
+            saved += len(chunk)
+        return saved
+
+    # 1. Repair all rows with broken collected_at or missing Naukri metadata
+    broken_col = (
+        supabase.table("jobs")
+        .select("*")
+        .eq("collected_at", NOT_SPECIFIED)
+        .limit(1000)
+        .execute()
+        .data
+        or []
+    )
+    nk_missing_loc = (
+        supabase.table("jobs")
+        .select("*")
+        .eq("source", "Naukri")
+        .eq("city", NOT_SPECIFIED)
+        .limit(1000)
+        .execute()
+        .data
+        or []
+    )
+    nk_missing_exp = (
+        supabase.table("jobs")
+        .select("*")
+        .eq("source", "Naukri")
+        .eq("min_experience_years", NOT_SPECIFIED)
+        .limit(1000)
+        .execute()
+        .data
+        or []
+    )
+
+    seen_ids = set()
+    candidates = []
+    for row in broken_col + nk_missing_loc + nk_missing_exp:
+        jid = row.get("job_id")
+        if jid and jid not in seen_ids:
+            seen_ids.add(jid)
+            candidates.append(row)
+
+    naukri_updates = []
+    for r in candidates:
+        updated = dict(r)
+        changed = False
+        link = str(r.get("link") or "")
+        desc = str(r.get("full_description") or "")
+
+        col = str(r.get("collected_at") or "").strip()
+        if not col or col == NOT_SPECIFIED:
+            fallback_ts = str(r.get("created_at") or "").strip() or datetime.now(timezone.utc).isoformat()
+            updated["collected_at"] = fallback_ts
+            changed = True
+
+        if str(r.get("source") or "").lower() == "naukri" and str(r.get("city") or "") == NOT_SPECIFIED:
+            c, s, ctry = _normalize_naukri_location({"link": link})
+            if c != NOT_SPECIFIED:
+                updated["city"] = c
+                if s != NOT_SPECIFIED:
+                    updated["state"] = s
+                if ctry != NOT_SPECIFIED:
+                    updated["country"] = ctry
+                changed = True
+
+        if str(r.get("min_experience_years") or "") == NOT_SPECIFIED:
+            mn, mx = _extract_experience_range({"link": link}, desc)
+            if mn != NOT_SPECIFIED:
+                updated["min_experience_years"] = str(mn)
+                updated["max_experience_years"] = str(mx)
+                changed = True
+
+        if desc and desc != NOT_SPECIFIED:
+            if str(r.get("skills") or "") == NOT_SPECIFIED:
+                sk = _extract_skills_from_text(desc)
+                if sk and sk != NOT_SPECIFIED:
+                    updated["skills"] = sk
+                    changed = True
+            if str(r.get("degree_required") or "") == NOT_SPECIFIED:
+                deg = predict_degree(desc)
+                if deg and deg != NOT_SPECIFIED:
+                    updated["degree_required"] = deg
+                    changed = True
+            if str(r.get("specialization_required") or "") == NOT_SPECIFIED:
+                spec = predict_specialization(desc)
+                if spec and spec != NOT_SPECIFIED:
+                    updated["specialization_required"] = spec
+                    changed = True
+
+        if changed:
+            # Strip DB-managed columns before upsert
+            updated.pop("created_at", None)
+            updated.pop("updated_at", None)
+            naukri_updates.append(updated)
+
+    naukri_saved = _upsert_updates(naukri_updates) if naukri_updates else 0
+    print(f"[Repair] Updated {naukri_saved} rows for timestamps / Naukri slugs / metadata.")
+
+    # 2. Repair Indeed rows with city == 'Not Specified'
+    indeed_updates = []
+    offset = 0
+    page_limit = 1000
+    while True:
+        rows = (
+            supabase.table("jobs")
+            .select("*")
+            .eq("source", "Indeed")
+            .eq("city", NOT_SPECIFIED)
+            .range(offset, offset + page_limit - 1)
+            .execute()
+            .data
+            or []
+        )
+        if not rows:
+            break
+        for r in rows:
+            desc = str(r.get("full_description") or "")
+            if not desc or desc == NOT_SPECIFIED:
+                continue
+            city, state = _extract_city_from_description(desc, known_state=str(r.get("state") or NOT_SPECIFIED))
+            changed = False
+            updated = dict(r)
+            if city != NOT_SPECIFIED:
+                updated["city"] = city
+                if state != NOT_SPECIFIED and str(r.get("state") or "") == NOT_SPECIFIED:
+                    updated["state"] = state
+                if str(r.get("country") or "") == NOT_SPECIFIED:
+                    updated["country"] = "India"
+                changed = True
+            if str(r.get("min_experience_years") or "") == NOT_SPECIFIED:
+                mn, mx = _extract_experience_range({"link": r.get("link", "")}, desc)
+                if mn != NOT_SPECIFIED:
+                    updated["min_experience_years"] = str(mn)
+                    updated["max_experience_years"] = str(mx)
+                    changed = True
+            if changed:
+                updated.pop("created_at", None)
+                updated.pop("updated_at", None)
+                indeed_updates.append(updated)
+        if len(rows) < page_limit:
+            break
+        offset += page_limit
+
+    indeed_saved = _upsert_updates(indeed_updates) if indeed_updates else 0
+    print(f"[Repair] Recovered missing city/experience on {indeed_saved} Indeed rows.")
+
+    try:
+        supabase.rpc("refresh_dashboard_stats").execute()
+        print("[Repair] Refreshed PostgreSQL dashboard_stats materialized view.")
+    except Exception:
+        pass
+
+    return {"naukri_repaired": naukri_saved, "indeed_repaired": indeed_saved}
 
 
 def backfill_direct_from_supabase(
@@ -64,8 +245,8 @@ def backfill_direct_from_supabase(
     if source_filter and source_filter.lower() != "all":
         data_query = data_query.ilike("source", source_filter)
 
-    # Supabase default max limit per query is 1000
-    rows = data_query.limit(min(fetch_limit, 1000)).execute().data or []
+    # Supabase default max limit per query is 1000 — prioritize newest jobs first
+    rows = data_query.order("collected_at", desc=True).limit(min(fetch_limit, 1000)).execute().data or []
     print(f"Retrieved {len(rows)} records from Supabase. Starting enrichment (Delay: {delay_sec}s)...\n")
 
     updated_count = 0
@@ -226,7 +407,17 @@ def main():
         help="Delay between requests in seconds (default: 0.5s)",
     )
 
+    parser.add_argument(
+        "--repair-metadata",
+        action="store_true",
+        help="Repair invalid collected_at timestamps, Naukri URL-derived locations/experience, and Indeed description cities in Supabase.",
+    )
+
     args = parser.parse_args()
+    if args.repair_metadata:
+        repair_metadata_in_supabase()
+        return
+
     backfill_direct_from_supabase(
         max_items=args.limit,
         source_filter=args.source,

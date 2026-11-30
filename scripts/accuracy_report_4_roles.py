@@ -19,6 +19,9 @@ load_dotenv(ROOT_DIR / ".env")
 load_dotenv(ROOT_DIR / "web" / ".env.local")
 
 from scrapers.naukri.scraper import collect_naukri_jobs
+from pipeline.enrichment import enrich_job
+from pipeline.normalizer import normalize_naukri_job
+from pipeline.orchestrator import _adapt_source_job
 from pipeline.role_matcher import is_job_role_relevant
 from pipeline.recency import is_job_within_recency
 from pipeline.supabase_scrape_worker import supabase_client, sync_jobs
@@ -111,14 +114,27 @@ def run_role_accuracy_benchmark():
             "duration": duration,
         })
 
+        for j in jobs:
+            j["search_keyword"] = keyword
         all_extracted_jobs.extend(jobs)
+
+    # Normalize & enrich all extracted jobs through canonical pipeline before Supabase upsert
+    normalized_jobs = []
+    for raw_job in all_extracted_jobs:
+        try:
+            adapted = _adapt_source_job("naukri", raw_job)
+            unified = normalize_naukri_job(adapted)
+            unified = enrich_job(unified)
+            normalized_jobs.append(unified)
+        except Exception as norm_err:
+            print(f"  [WARN] Skipped invalid job during normalization: {norm_err}")
 
     # Sync valid extracted jobs to Supabase Cloud
     synced_count = 0
-    if sb and all_extracted_jobs:
+    if sb and normalized_jobs:
         try:
-            print(f"\n[SYNC] Syncing {len(all_extracted_jobs)} Naukri jobs to Supabase Cloud...")
-            synced_count = sync_jobs(sb, jobs_batch=all_extracted_jobs)
+            print(f"\n[SYNC] Syncing {len(normalized_jobs)} normalized Naukri jobs to Supabase Cloud...")
+            synced_count = sync_jobs(sb, jobs_batch=normalized_jobs)
             print(f"[SUCCESS] Upserted {synced_count} fresh Naukri jobs to Supabase Cloud!")
         except Exception as e:
             print(f"[WARN] Supabase sync notice: {e}")

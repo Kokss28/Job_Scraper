@@ -70,9 +70,9 @@ export async function GET(req: Request) {
     const enrichedJobs = paginated.jobs.map((job) => {
       const isApplied = appliedJobIds.includes(job.job_id);
 
-      let postedAgo = "Recently added";
-      let postedDate = "Recently";
-      if (job.collected_at) {
+      let postedAgo = "Date Not Specified";
+      let postedDate = "Not Specified";
+      if (job.collected_at && String(job.collected_at).trim().toLowerCase() !== "not specified") {
         try {
           const raw = String(job.collected_at).trim();
           let d: Date | null = null;

@@ -74,18 +74,22 @@ function formatJobLocation(job: JobItem): string {
   }
   if (!isInvalidCity) return city;
   if (!isInvalidState) return `${state}, India`;
-  if (job.normalized_location && !job.normalized_location.toLowerCase().includes("not specified")) {
+  if (
+    job.normalized_location &&
+    job.normalized_location !== "India (Not Specified)" &&
+    !job.normalized_location.toLowerCase().includes("not specified")
+  ) {
     return job.normalized_location;
   }
-  return "Pan-India / Remote";
+  return "Location Not Specified";
 }
 
 // 2. Format Qualification / Degree Cleanly
 function formatJobDegree(degree: string | undefined): string {
-  if (!degree) return "Tech Graduate";
+  if (!degree) return "Not Specified";
   const d = degree.trim();
   if (d.toLowerCase() === "not specified" || d.toLowerCase() === "unknown") {
-    return "Tech Graduate";
+    return "Not Specified";
   }
   if (d.toLowerCase().includes("any bachelor's") || d.toLowerCase().includes("any master's")) {
     return "Bachelor's / Master's";
@@ -105,17 +109,18 @@ function formatJobExperience(job: JobItem): string {
   const isMaxValid = max && max.toLowerCase() !== "not specified" && max.toLowerCase() !== "unknown";
 
   if (isMinValid && isMaxValid) {
-    return `${min} - ${max} Yrs Exp`;
+    return min === max ? `${min} Yrs Exp` : `${min} - ${max} Yrs Exp`;
   }
   if (isMinValid) {
-    const num = parseFloat(min);
-    if (!isNaN(num) && num === 0) return "Fresher (0-1 Yr)";
     return `${min}+ Yrs Exp`;
+  }
+  if (isMaxValid) {
+    return `Up to ${max} Yrs Exp`;
   }
   if (job.exp_display && !job.exp_display.toLowerCase().includes("not specified")) {
     return job.exp_display;
   }
-  return "0-2 Yrs / All Exp";
+  return "Exp Not Specified";
 }
 
 // 4. Extract and Clean Skills Tags (Filtering out giant paragraphs, markdown asterisks, bullet points)
@@ -1294,7 +1299,7 @@ export function PortalDashboard() {
 
                       {/* Company Name */}
                       <div className="text-xs font-bold text-indigo-600 mt-0.5 line-clamp-1" title={job.company}>
-                        {job.company || "Enterprise Employer"}
+                        {job.company || "Not Specified"}
                       </div>
 
                       {/* Location, Experience & Degree Meta Grid */}
@@ -1310,7 +1315,7 @@ export function PortalDashboard() {
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-1.5 truncate text-slate-500" title={job.degree_required || "Tech Graduate"}>
+                        <div className="flex items-center gap-1.5 truncate text-slate-500" title={job.degree_required || "Not Specified"}>
                           <GraduationCap className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="truncate">{displayDegree}</span>
                         </div>
@@ -1332,7 +1337,7 @@ export function PortalDashboard() {
                       <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
                         <span className="flex items-center gap-1.5 text-slate-500 font-medium">
                           <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span>{job.posted_ago && !job.posted_ago.includes("Invalid") ? job.posted_ago : "Recently Added"}</span>
+                          <span>{job.posted_ago && !job.posted_ago.includes("Invalid") ? job.posted_ago : "Date Not Specified"}</span>
                         </span>
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full shrink-0">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -1483,7 +1488,7 @@ export function PortalDashboard() {
                   </span>
                   <span className="font-bold text-emerald-700 mt-0.5 block flex items-center gap-1.5 text-xs truncate">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                    <span className="truncate">Actively Hiring • {selectedJob.posted_ago || "Recent"}</span>
+                    <span className="truncate">Actively Hiring • {selectedJob.posted_ago || "Date Not Specified"}</span>
                   </span>
                 </div>
               </div>

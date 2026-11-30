@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { hasEnvVars } from "@/lib/utils";
 import {
@@ -63,6 +64,15 @@ export function invalidateJobsCache(): void {
   cachedSourceBreakdowns.clear();
 }
 
+function applyValidCollectedAtFilter(query: any, cutoff?: string | null): any {
+  let q = query.neq("collected_at", "Not Specified");
+  if (cutoff) {
+    // Only compare ISO-8601 dates ('20...') so lexicographical filtering never leaks non-date strings
+    q = q.like("collected_at", "20%").gte("collected_at", cutoff);
+  }
+  return q;
+}
+
 // ---------------------------------------------------------------------------
 // 0. SCOPED SOURCE BREAKDOWN (LinkedIn, Naukri, Indeed exact split)
 // ---------------------------------------------------------------------------
@@ -81,17 +91,22 @@ export async function getSourceBreakdown(hours?: number): Promise<SourceBreakdow
           ? new Date(Date.now() - hours * 60 * 60 * 1000).toISOString()
           : null;
 
-      let allQ = supabase.from("jobs").select("*", { count: "exact", head: true });
-      let liQ = supabase.from("jobs").select("*", { count: "exact", head: true }).ilike("source", "%linkedin%");
-      let nkQ = supabase.from("jobs").select("*", { count: "exact", head: true }).ilike("source", "%naukri%");
-      let indQ = supabase.from("jobs").select("*", { count: "exact", head: true }).ilike("source", "%indeed%");
-
-      if (cutoff) {
-        allQ = allQ.gte("collected_at", cutoff);
-        liQ = liQ.gte("collected_at", cutoff);
-        nkQ = nkQ.gte("collected_at", cutoff);
-        indQ = indQ.gte("collected_at", cutoff);
-      }
+      const allQ = applyValidCollectedAtFilter(
+        supabase.from("jobs").select("*", { count: "exact", head: true }),
+        cutoff
+      );
+      const liQ = applyValidCollectedAtFilter(
+        supabase.from("jobs").select("*", { count: "exact", head: true }).ilike("source", "%linkedin%"),
+        cutoff
+      );
+      const nkQ = applyValidCollectedAtFilter(
+        supabase.from("jobs").select("*", { count: "exact", head: true }).ilike("source", "%naukri%"),
+        cutoff
+      );
+      const indQ = applyValidCollectedAtFilter(
+        supabase.from("jobs").select("*", { count: "exact", head: true }).ilike("source", "%indeed%"),
+        cutoff
+      );
 
       const [allRes, liRes, nkRes, indRes] = await Promise.all([allQ, liQ, nkQ, indQ]);
 
@@ -192,6 +207,8 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       const samplePromise = supabase
         .from("jobs")
         .select("skills, collected_at")
+        .neq("collected_at", "Not Specified")
+        .like("collected_at", "20%")
         .order("collected_at", { ascending: false })
         .limit(2000);
 
@@ -380,11 +397,12 @@ export async function getPaginatedJobs(
         }
       }
 
-      // Time window recency filter (hours)
-      if (params.hours && params.hours > 0) {
-        const cutoff = new Date(Date.now() - params.hours * 60 * 60 * 1000).toISOString();
-        query = query.gte("collected_at", cutoff);
-      }
+      // Time window recency filter (hours) & exclude broken non-date timestamps
+      const cutoff =
+        params.hours && params.hours > 0
+          ? new Date(Date.now() - params.hours * 60 * 60 * 1000).toISOString()
+          : null;
+      query = applyValidCollectedAtFilter(query, cutoff);
 
       const { data, count, error } = await query
         .order("collected_at", { ascending: false, nullsFirst: false })
@@ -494,20 +512,89 @@ export async function getPaginatedJobs(
 }
 
 // ---------------------------------------------------------------------------
-// 3. ON-DEMAND FULL DESCRIPTION (< 5 KB per click)
+// 3. ON-DEMAND FULL DESCRIPTION (< 5 KB per click + live LinkedIn recovery)
 // ---------------------------------------------------------------------------
+function cleanLiveHtmlText(rawHtml: string): string {
+  return rawHtml
+    .replace(/<\s*(?:br|\/p|\/div|\/li|\/ul|\/ol|\/h[1-6])\s*\/?>/gi, "\n")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+async function fetchLiveLinkedInDescription(link: string): Promise<string | null> {
+  const idMatch = link.match(/(\d{8,})/);
+  if (!idMatch) return null;
+
+  try {
+    const guestUrl = `https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${idMatch[1]}`;
+    const res = await fetch(guestUrl, {
+      headers: { "User-Agent": "Mozilla/5.0" },
+      signal: AbortSignal.timeout(4000),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+
+    const html = await res.text();
+    const descMatch = html.match(
+      /<div[^>]*class="[^"]*show-more-less-html__markup[^"]*"[^>]*>([\s\S]*?)<\/div>/i
+    );
+    if (!descMatch) return null;
+
+    const cleaned = cleanLiveHtmlText(descMatch[1]);
+    return cleaned.length > 30 ? cleaned : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getJobFullDescription(jobId: string): Promise<string | null> {
   if (hasEnvVars) {
     try {
       const supabase = await createClient();
       const { data, error } = await supabase
         .from("jobs")
-        .select("full_description")
+        .select("job_id, source, link, full_description")
         .eq("job_id", jobId)
         .maybeSingle();
 
-      if (!error && data?.full_description) {
-        return data.full_description;
+      if (!error && data) {
+        const stored = (data.full_description || "").trim();
+        if (stored && stored.toLowerCase() !== "not specified") {
+          return stored;
+        }
+
+        // Recover missing LinkedIn descriptions on-demand from public guest endpoint
+        if (
+          (data.source || "").toLowerCase().includes("linkedin") &&
+          data.link &&
+          data.link.startsWith("http")
+        ) {
+          const liveDesc = await fetchLiveLinkedInDescription(data.link);
+          if (liveDesc) {
+            // Persist recovered description back to Supabase when service role key is configured
+            const sbUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+            const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+            if (sbUrl && sbKey) {
+              try {
+                const adminSb = createSupabaseAdminClient(sbUrl, sbKey);
+                await adminSb
+                  .from("jobs")
+                  .update({ full_description: liveDesc })
+                  .eq("job_id", jobId);
+              } catch {}
+            }
+            return liveDesc;
+          }
+        }
+        return null;
       }
     } catch (e) {
       console.warn("Could not fetch full_description from Supabase:", e);
@@ -516,7 +603,11 @@ export async function getJobFullDescription(jobId: string): Promise<string | nul
 
   const allLocal = loadJobsFromLocalCsv();
   const match = allLocal.find((j) => j.job_id === jobId);
-  return match?.full_description || "Full job description is not available for this posting.";
+  const localDesc = (match?.full_description || "").trim();
+  if (localDesc && localDesc.toLowerCase() !== "not specified") {
+    return localDesc;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -552,6 +643,7 @@ export async function getJobsCatalog(): Promise<{
               .select(
                 "job_id, source, title, company, city, state, country, min_experience_years, max_experience_years, skills, degree_required, collected_at, link"
               )
+              .neq("collected_at", "Not Specified")
               .order("collected_at", { ascending: false, nullsFirst: false })
               .range(offset, offset + CHUNK_SIZE - 1)
           );
