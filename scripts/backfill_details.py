@@ -30,6 +30,7 @@ from pipeline.normalizer import (
     _extract_city_from_description,
     _extract_experience_range,
     _extract_skills_from_text,
+    _infer_single_state_from_city,
     _normalize_naukri_location,
 )
 
@@ -86,10 +87,31 @@ def repair_metadata_in_supabase(batch_size: int = 100) -> dict:
         .data
         or []
     )
+    nk_missing_state = []
+    nk_off = 0
+    while True:
+        chunk = (
+            supabase.table("jobs")
+            .select("*")
+            .eq("source", "Naukri")
+            .eq("state", NOT_SPECIFIED)
+            .neq("city", NOT_SPECIFIED)
+            .order("collected_at", desc=True)
+            .range(nk_off, nk_off + 999)
+            .execute()
+            .data
+            or []
+        )
+        if not chunk:
+            break
+        nk_missing_state.extend(chunk)
+        if len(chunk) < 1000:
+            break
+        nk_off += 1000
 
     seen_ids = set()
     candidates = []
-    for row in broken_col + nk_missing_loc + nk_missing_exp:
+    for row in broken_col + nk_missing_loc + nk_missing_exp + nk_missing_state:
         jid = row.get("job_id")
         if jid and jid not in seen_ids:
             seen_ids.add(jid)
@@ -108,15 +130,21 @@ def repair_metadata_in_supabase(batch_size: int = 100) -> dict:
             updated["collected_at"] = fallback_ts
             changed = True
 
-        if str(r.get("source") or "").lower() == "naukri" and str(r.get("city") or "") == NOT_SPECIFIED:
-            c, s, ctry = _normalize_naukri_location({"link": link})
-            if c != NOT_SPECIFIED:
-                updated["city"] = c
-                if s != NOT_SPECIFIED:
-                    updated["state"] = s
-                if ctry != NOT_SPECIFIED:
-                    updated["country"] = ctry
-                changed = True
+        if str(r.get("source") or "").lower() == "naukri":
+            if str(r.get("city") or "") == NOT_SPECIFIED:
+                c, s, ctry = _normalize_naukri_location({"link": link})
+                if c != NOT_SPECIFIED:
+                    updated["city"] = c
+                    if s != NOT_SPECIFIED:
+                        updated["state"] = s
+                    if ctry != NOT_SPECIFIED:
+                        updated["country"] = ctry
+                    changed = True
+            elif str(r.get("state") or "") == NOT_SPECIFIED:
+                inferred = _infer_single_state_from_city(str(r.get("city") or ""))
+                if inferred:
+                    updated["state"] = inferred
+                    changed = True
 
         if str(r.get("min_experience_years") or "") == NOT_SPECIFIED:
             mn, mx = _extract_experience_range({"link": link}, desc)

@@ -31,6 +31,7 @@ import {
   Lightbulb,
 } from "lucide-react";
 import { DegreeReportData } from "@/lib/degree-matching";
+import { formatExpDisplay } from "@/lib/taxonomy";
 import { generateDirectDegreePdf } from "@/lib/degree-pdf-generator";
 
 export default function DegreeAdvisorPage() {
@@ -661,7 +662,7 @@ export default function DegreeAdvisorPage() {
               Experience Level:
             </span>
             {[
-              { id: "fresher", label: "Freshers & Interns (0–1 yr)" },
+              { id: "fresher", label: "Entry Level (0–1 yr min)" },
               { id: "junior", label: "Junior (1–3 yrs)" },
               { id: "all", label: "All Experience" },
             ].map((exp) => (
@@ -1329,7 +1330,7 @@ export default function DegreeAdvisorPage() {
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap min-w-[110px]">
                           <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                            {job.min_exp_years === 0 ? "Fresher (0y)" : `${job.min_exp_years}–${job.max_exp_years} yrs`}
+                            {job.exp_display || formatExpDisplay(job.min_exp_years, job.max_exp_years)}
                           </span>
                         </td>
                         <td className="py-3 px-4">

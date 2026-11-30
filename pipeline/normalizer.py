@@ -104,72 +104,155 @@ INDIAN_STATES = [
 ]
 
 INDIAN_CITY_TO_STATE = {
+    "Agra": "Uttar Pradesh",
     "Ahmedabad": "Gujarat",
-    "Bengaluru": "Karnataka",
+    "Ajmer": "Rajasthan",
+    "Akola": "Maharashtra",
+    "Alappuzha": "Kerala",
+    "Aligarh": "Uttar Pradesh",
+    "Allahabad": "Uttar Pradesh",
+    "Amravati": "Maharashtra",
+    "Amritsar": "Punjab",
+    "Anand": "Gujarat",
+    "Anantapur": "Andhra Pradesh",
+    "Asansol": "West Bengal",
+    "Aurangabad": "Maharashtra",
     "Bangalore": "Karnataka",
+    "Bareilly": "Uttar Pradesh",
+    "Bavla": "Gujarat",
+    "Bengaluru": "Karnataka",
+    "Bharuch": "Gujarat",
+    "Bhavnagar": "Gujarat",
+    "Bhilai": "Chhattisgarh",
+    "Bhiwadi": "Rajasthan",
     "Bhopal": "Madhya Pradesh",
     "Bhubaneswar": "Odisha",
+    "Bikaner": "Rajasthan",
+    "Bilaspur": "Chhattisgarh",
+    "Bokaro": "Jharkhand",
+    "Calicut": "Kerala",
     "Chandigarh": "Chandigarh",
     "Chennai": "Tamil Nadu",
+    "Chhatrapati Sambhajinagar": "Maharashtra",
     "Coimbatore": "Tamil Nadu",
     "Cuttack": "Odisha",
+    "Darbhanga": "Bihar",
     "Dehradun": "Uttarakhand",
     "Delhi": "Delhi",
     "Delhi NCR": "Delhi",
+    "Dhanbad": "Jharkhand",
+    "Dholka": "Gujarat",
+    "Dindigul": "Tamil Nadu",
+    "Durgapur": "West Bengal",
     "Ernakulam": "Kerala",
     "Erode": "Tamil Nadu",
     "Faridabad": "Haryana",
+    "Gandhidham": "Gujarat",
     "Gandhinagar": "Gujarat",
+    "Gaya": "Bihar",
     "Ghaziabad": "Uttar Pradesh",
+    "Gorakhpur": "Uttar Pradesh",
     "Greater Noida": "Uttar Pradesh",
     "Guntur": "Andhra Pradesh",
     "Gurgaon": "Haryana",
     "Gurugram": "Haryana",
     "Guwahati": "Assam",
+    "Gwalior": "Madhya Pradesh",
+    "Haldwani": "Uttarakhand",
+    "Haridwar": "Uttarakhand",
+    "Hosur": "Tamil Nadu",
     "Hubballi": "Karnataka",
     "Hyderabad": "Telangana",
     "Indore": "Madhya Pradesh",
+    "Jabalpur": "Madhya Pradesh",
     "Jaipur": "Rajasthan",
     "Jalandhar": "Punjab",
+    "Jammu": "Jammu and Kashmir",
+    "Jamnagar": "Gujarat",
     "Jamshedpur": "Jharkhand",
+    "Jhansi": "Uttar Pradesh",
+    "Jodhpur": "Rajasthan",
+    "Kakinada": "Andhra Pradesh",
+    "Kannur": "Kerala",
     "Kanpur": "Uttar Pradesh",
+    "Karimnagar": "Telangana",
+    "Karur": "Tamil Nadu",
+    "Kharagpur": "West Bengal",
     "Kochi": "Kerala",
+    "Kolhapur": "Maharashtra",
     "Kolkata": "West Bengal",
+    "Kollam": "Kerala",
+    "Kota": "Rajasthan",
+    "Kottayam": "Kerala",
+    "Kozhikode": "Kerala",
+    "Kumbakonam": "Tamil Nadu",
+    "Kurnool": "Andhra Pradesh",
     "Lucknow": "Uttar Pradesh",
     "Ludhiana": "Punjab",
     "Madhubani": "Bihar",
     "Madurai": "Tamil Nadu",
     "Mangalore": "Karnataka",
     "Mangaluru": "Karnataka",
+    "Margao": "Goa",
+    "Mathura": "Uttar Pradesh",
+    "Meerut": "Uttar Pradesh",
+    "Mehsana": "Gujarat",
     "Mohali": "Punjab",
+    "Moradabad": "Uttar Pradesh",
     "Mumbai": "Maharashtra",
+    "Muzaffarpur": "Bihar",
     "Mysore": "Karnataka",
     "Mysuru": "Karnataka",
+    "Nagercoil": "Tamil Nadu",
     "Nagpur": "Maharashtra",
+    "Nanded": "Maharashtra",
     "Nashik": "Maharashtra",
     "Navi Mumbai": "Maharashtra",
+    "Navsari": "Gujarat",
+    "Nellore": "Andhra Pradesh",
     "New Delhi": "Delhi",
+    "Nizamabad": "Telangana",
     "Noida": "Uttar Pradesh",
+    "Palakkad": "Kerala",
+    "Panaji": "Goa",
     "Panchkula": "Haryana",
+    "Patiala": "Punjab",
     "Patna": "Bihar",
     "Pondicherry": "Puducherry",
+    "Prayagraj": "Uttar Pradesh",
     "Puducherry": "Puducherry",
     "Pune": "Maharashtra",
     "Raipur": "Chhattisgarh",
+    "Rajahmundry": "Andhra Pradesh",
     "Rajkot": "Gujarat",
     "Ranchi": "Jharkhand",
+    "Roorkee": "Uttarakhand",
+    "Rourkela": "Odisha",
     "Salem": "Tamil Nadu",
+    "Sangli": "Maharashtra",
+    "Satara": "Maharashtra",
     "Secunderabad": "Telangana",
+    "Shimla": "Himachal Pradesh",
+    "Siliguri": "West Bengal",
+    "Solan": "Himachal Pradesh",
+    "Solapur": "Maharashtra",
+    "Srinagar": "Jammu and Kashmir",
     "Surat": "Gujarat",
     "Thane": "Maharashtra",
+    "Thanjavur": "Tamil Nadu",
     "Thiruvananthapuram": "Kerala",
+    "Thoothukudi": "Tamil Nadu",
     "Thrissur": "Kerala",
     "Tiruchirappalli": "Tamil Nadu",
+    "Tirunelveli": "Tamil Nadu",
     "Tirupati": "Andhra Pradesh",
     "Trichy": "Tamil Nadu",
     "Trivandrum": "Kerala",
+    "Tuticorin": "Tamil Nadu",
     "Udaipur": "Rajasthan",
+    "Ujjain": "Madhya Pradesh",
     "Vadodara": "Gujarat",
+    "Vapi": "Gujarat",
     "Varanasi": "Uttar Pradesh",
     "Vellore": "Tamil Nadu",
     "Vijayawada": "Andhra Pradesh",
@@ -500,6 +583,46 @@ def _normalize_india_suffix(
 # LOCATION SPLITTER
 # ============================================================
 
+_CITY_LOOKUP_LOWER = {k.lower(): v for k, v in INDIAN_CITY_TO_STATE.items()}
+
+
+def _infer_single_state_from_city(city_text: str) -> Optional[str]:
+    """
+    Infer a single unambiguous Indian state from city strings like
+    'Bengaluru', 'Hybrid - Hyderabad', 'Surat(Bhimrad)', or 'Dholka, Bavla'.
+    Returns None when tokens span multiple states or do not match known cities.
+    """
+    cleaned = _clean(city_text)
+    if not cleaned or cleaned == NOT_SPECIFIED:
+        return None
+
+    direct = _CITY_LOOKUP_LOWER.get(cleaned.lower())
+    if direct:
+        return direct
+
+    states = set()
+    for seg in re.split(r"[,/]", cleaned):
+        token = re.sub(
+            r"^(?:hybrid|remote|onsite|work\s+from\s+home|temp\.?\s*wfh)\s*[-:]\s*",
+            "",
+            seg.strip(),
+            flags=re.I,
+        )
+        token = re.sub(r"\([^)]*\)", "", token).strip()
+        if not token:
+            continue
+        matched = _CITY_LOOKUP_LOWER.get(token.lower())
+        if matched:
+            states.add(matched)
+        else:
+            # Any unknown non-modifier token makes state inference ambiguous
+            return None
+
+    if len(states) == 1:
+        return next(iter(states))
+    return None
+
+
 def _split_location_parts(
     location: str,
 ) -> Tuple[str, str, str]:
@@ -602,7 +725,7 @@ def _split_location_parts(
         city = NOT_SPECIFIED
 
     if state == NOT_SPECIFIED and city != NOT_SPECIFIED:
-        inferred_state = INDIAN_CITY_TO_STATE.get(city)
+        inferred_state = _infer_single_state_from_city(city)
         if inferred_state:
             state = inferred_state
 
@@ -1078,24 +1201,25 @@ def _extract_city_from_description(
             return "Remote"
         return None
 
-    # 1. Explicit metadata headers at top of description
+    # 1. Explicit metadata headers anywhere in description (top or bottom Pay/Location footer)
     header_patterns = [
         r"\bCity\s*[:\-]\s*([^:\n|]{2,45})",
         r"\bWork\s*Location\s*[:\-]\s*([^:\n|]{2,60})",
         r"\bLocations?\s*[:\-]\s*([^:\n|]{2,60})",
+        r"\bAbility\s+to\s+commute(?:/relocate)?\s*[:\-]\s*([^:\n|]{2,60})",
         r"\b(?:Hybrid|Onsite|Remote)\s*\[([^\]]{2,40})\]",
     ]
     for pattern in header_patterns:
-        for match in re.finditer(pattern, text[:1200], flags=re.I):
-            segment = re.split(r"\b(?:State|Province|Posting|Job|Employment|Category|Experience|Salary|Work Mode)\b", match.group(1), maxsplit=1, flags=re.I)[0]
+        for match in re.finditer(pattern, text, flags=re.I):
+            segment = re.split(r"\b(?:State|Province|Posting|Job|Employment|Category|Experience|Salary|Work Mode|Pay|Benefits)\b", match.group(1), maxsplit=1, flags=re.I)[0]
             picked = _pick_city_from_segment(segment, enforce_state=False)
             if picked:
                 resolved_state = known_state_clean if has_state else INDIAN_CITY_TO_STATE.get(picked, NOT_SPECIFIED)
                 return (picked, resolved_state)
 
-    # 2. Match known city matching the known state inside the opening paragraph
+    # 2. Match known city matching the known state inside opening or footer paragraphs
     if has_state:
-        picked = _pick_city_from_segment(text[:1000], enforce_state=True)
+        picked = _pick_city_from_segment(f"{text[:1000]} {text[-600:]}", enforce_state=True)
         if picked and picked != "Remote":
             return (picked, known_state_clean)
 

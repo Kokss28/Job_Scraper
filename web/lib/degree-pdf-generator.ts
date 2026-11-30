@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { DegreeReportData } from "./degree-matching";
+import { formatExpDisplay } from "./taxonomy";
 
 export function generateDirectDegreePdf(data: DegreeReportData, selectedCategory?: string | null) {
   const doc = new jsPDF({
@@ -605,7 +606,7 @@ export function generateDirectDegreePdf(data: DegreeReportData, selectedCategory
     job.title,
     job.company,
     job.city,
-    job.min_exp_years === 0 ? "Fresher (0y)" : `${job.min_exp_years}-${job.max_exp_years} yrs`,
+    job.exp_display || formatExpDisplay(job.min_exp_years, job.max_exp_years),
     job.skills.slice(0, 4).join(", "),
   ]);
 
@@ -635,7 +636,7 @@ export function generateDirectDegreePdf(data: DegreeReportData, selectedCategory
       0: { cellWidth: 48, fontStyle: "bold" },
       1: { cellWidth: 36 },
       2: { cellWidth: 26 },
-      3: { cellWidth: 24 }, // 24mm width so 'Fresher (0y)' fits cleanly on a single line!
+      3: { cellWidth: 26 }, // 26mm width so ranges like '0 - 3 Yrs' fit cleanly on a single line
       4: { cellWidth: "auto" },
     },
   });

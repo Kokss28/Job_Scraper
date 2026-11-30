@@ -1,4 +1,4 @@
-import { UnifiedJobRecord } from "./taxonomy";
+import { UnifiedJobRecord, formatExpDisplay } from "./taxonomy";
 
 export interface DegreeReportQuery {
   degree: string; // 'bsc' | 'msc' | 'bca' | 'mca' | 'btech' | 'all'
@@ -75,8 +75,9 @@ export interface DegreeReportData {
     company: string;
     category_code: string;
     city: string;
-    min_exp_years: number;
-    max_exp_years: number;
+    min_exp_years: number | null;
+    max_exp_years: number | null;
+    exp_display: string;
     degree_required: string;
     skills: string[];
     link: string;
@@ -588,11 +589,11 @@ export function generateDegreeCareerReport(
     });
   }
 
-  // 2. Filter by experience
+  // 2. Filter by experience (require explicit numeric min_experience_years; never coerce 'Not Specified' to 0)
   if (experienceFilter === "fresher") {
-    filtered = filtered.filter((j) => (j.min_exp_num ?? 0) <= 1);
+    filtered = filtered.filter((j) => j.min_exp_num !== null && j.min_exp_num <= 1);
   } else if (experienceFilter === "junior") {
-    filtered = filtered.filter((j) => (j.min_exp_num ?? 0) <= 3);
+    filtered = filtered.filter((j) => j.min_exp_num !== null && j.min_exp_num <= 3);
   }
 
   // 3. Search query filter
@@ -619,11 +620,12 @@ export function generateDegreeCareerReport(
   const eligibleJobsCount = filtered.length;
   const eligibilityRate = totalMarketJobs > 0 ? Math.round((eligibleJobsCount / totalMarketJobs) * 100) : 0;
 
-  const fresherJobsCount = filtered.filter((j) => (j.min_exp_num ?? 0) <= 1).length;
+  const fresherJobsCount = filtered.filter((j) => j.min_exp_num !== null && j.min_exp_num <= 1).length;
   const fresherRate = eligibleJobsCount > 0 ? Math.round((fresherJobsCount / eligibleJobsCount) * 100) : 0;
 
-  const expSum = filtered.reduce((acc, j) => acc + (j.min_exp_num ?? 0), 0);
-  const avgMinExp = eligibleJobsCount > 0 ? Math.round((expSum / eligibleJobsCount) * 10) / 10 : 0;
+  const expValidJobs = filtered.filter((j) => j.min_exp_num !== null);
+  const expSum = expValidJobs.reduce((acc, j) => acc + (j.min_exp_num as number), 0);
+  const avgMinExp = expValidJobs.length > 0 ? Math.round((expSum / expValidJobs.length) * 10) / 10 : 0;
 
   // 5. Compute Top Categories (DA, DE, AI, SE, QA, Cloud) using Title-First Classification
   const catCodeCounts: Record<string, number> = {
@@ -784,12 +786,29 @@ export function generateDegreeCareerReport(
       company: j.company,
       category_code: jobCatCode,
       city: (() => {
-        const c = String(j.normalized_location || j.city || "India").trim();
+        const rawCity = String(j.city || "").trim();
+        const rawState = String(j.state || "").trim();
+        if (rawCity && !["not specified", "unknown"].includes(rawCity.toLowerCase())) {
+          if (rawCity.toUpperCase() === "CT" || rawCity.toUpperCase() === "CT, INDIA") {
+            return "Pan-India (Flexible)";
+          }
+          if (
+            rawState &&
+            !["not specified", "unknown", "india"].includes(rawState.toLowerCase()) &&
+            !rawCity.toLowerCase().includes(rawState.toLowerCase()) &&
+            !rawCity.includes(",")
+          ) {
+            return `${rawCity}, ${rawState}`;
+          }
+          return rawCity;
+        }
+        const c = String(j.normalized_location || "Location Not Specified").trim();
         return (c.toUpperCase() === "CT" || c.toUpperCase() === "CT, INDIA") ? "Pan-India (Flexible)" : c;
       })(),
-      min_exp_years: j.min_exp_num ?? 0,
-      max_exp_years: j.max_exp_num ?? 2,
-      degree_required: j.degree_required || "Any Graduate",
+      min_exp_years: j.min_exp_num,
+      max_exp_years: j.max_exp_num,
+      exp_display: j.exp_display || formatExpDisplay(j.min_exp_num, j.max_exp_num),
+      degree_required: j.degree_required || "Not Specified",
       skills: skillList,
       link: j.link || "#",
       collected_at: j.collected_at || new Date().toISOString(),

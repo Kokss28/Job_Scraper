@@ -111,3 +111,30 @@ def test_enrich_job_structured_experience_population():
     assert enriched.get("experience") == "4 to 7 years"
     assert enriched.get("min_experience_years") == "4"
     assert enriched.get("max_experience_years") == "7"
+
+
+def test_linkedin_enrich_job_retries_when_response_uses_status_attr():
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock, patch
+    from scrapers.linkedin.scraper import enrich_job
+
+    resp_429 = SimpleNamespace(status=429)
+    fake_el = MagicMock()
+    fake_el.text = "Full job description: 2-4 years experience in SQL and Python required."
+    resp_200 = MagicMock()
+    resp_200.status_code = None
+    resp_200.status = 200
+    resp_200.css.return_value = [fake_el]
+
+    job = {
+        "job_url": "https://www.linkedin.com/jobs/view/4496099530/",
+        "title": "Data Analyst",
+    }
+
+    with patch("scrapers.linkedin.scraper.safe_fetch_get", side_effect=[resp_429, resp_200]) as mock_get, \
+         patch("scrapers.linkedin.scraper.time.sleep"):
+        enriched = enrich_job(job)
+
+    assert mock_get.call_count == 2
+    assert enriched.get("min_experience_years") == "2"
+    assert enriched.get("max_experience_years") == "4"

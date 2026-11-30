@@ -1829,6 +1829,14 @@ def extract_skills(
 # DETAIL PAGE ENRICHMENT
 # ============================================================
 
+def _get_http_status(response: Any) -> Optional[int]:
+    """Read HTTP status code across Scrapling versions (.status_code or .status)."""
+    status = getattr(response, "status_code", None)
+    if status is None:
+        status = getattr(response, "status", None)
+    return status
+
+
 def enrich_job(
     job
 ):
@@ -1865,7 +1873,7 @@ def enrich_job(
                 target_url,
                 timeout=30
             )
-            status = getattr(response, "status_code", None)
+            status = _get_http_status(response)
             if status in (429, 503):
                 wait_time = min(15.0, 2.5 * (2 ** (attempt - 1))) + random.uniform(0.5, 1.8)
                 logger.warning(
@@ -1881,11 +1889,7 @@ def enrich_job(
         if response is None:
             return job
 
-        status = getattr(
-            response,
-            "status_code",
-            None
-        )
+        status = _get_http_status(response)
 
         if (
             status is not None
@@ -1895,7 +1899,7 @@ def enrich_job(
             if target_url != url:
                 time.sleep(random.uniform(1.0, 2.2))
                 response = safe_fetch_get(url, timeout=30)
-                status = getattr(response, "status_code", None)
+                status = _get_http_status(response)
 
             if status is not None and status >= 400:
                 logger.warning(
@@ -2193,11 +2197,7 @@ def scrape_search_page(
             False
         )
 
-    status = getattr(
-        response,
-        "status_code",
-        None
-    )
+    status = _get_http_status(response)
 
     if status:
 
