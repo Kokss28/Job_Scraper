@@ -1,171 +1,136 @@
-# 🇮🇳 Job Intelligence System & Enterprise Talent Portal
-### High-Performance Multi-Source Scraper Pipeline, Candidate Governance & AI Talent Analytics
+# TalentPulse — Job Intelligence System & Enterprise Talent Portal
 
-[![Next.js](https://img.shields.io/badge/Next.js-15.0-black?logo=next.js)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19.0-61DAFB?logo=react)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript)](https://www.typescriptlang.org/)
+### Multi-Source Indian Tech Job Harvester, ML Enrichment Pipeline & Cloud Analytics Portal
+
+[![Next.js](https://img.shields.io/badge/Next.js-15-black?logo=next.js)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript)](https://www.typescriptlang.org/)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python)](https://www.python.org/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC?logo=tailwind-css)](https://tailwindcss.com/)
-[![SQLite](https://img.shields.io/badge/SQLite-portal.db-003B57?logo=sqlite)](https://www.sqlite.org/)
-[![Playwright](https://img.shields.io/badge/Playwright-Automation-2EAD33?logo=playwright)](https://playwright.dev/)
+[![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Auth%20%2B%20Storage-3ECF8E?logo=supabase)](https://supabase.com/)
+[![Playwright](https://img.shields.io/badge/Playwright-Chromium-2EAD33?logo=playwright)](https://playwright.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A complete end-to-end talent intelligence platform and candidate portal that harvests tech job postings across India from **LinkedIn**, **Naukri**, and **Indeed**, normalizes them into a unified 15-column canonical schema, enriches educational requirements using **Machine Learning**, eliminates duplicates, and serves the dataset through both local databases (**CSV**, **SQLite `portal.db`**) and a high-performance **Next.js Enterprise Web Portal**.
+**TalentPulse** is an end-to-end job intelligence and recruitment analytics platform built for **tech job seekers, career advisors, and recruiting teams across India**. It harvests live postings from **LinkedIn**, **Naukri**, and **Indeed**, normalizes locations, experience ranges, and skills into a unified `UnifiedJob` contract, enriches missing degrees and specializations with **scikit-learn TF-IDF + Logistic Regression** models, streams records directly into **Supabase Cloud** (with local **CSV/SQLite** fallbacks), and serves everything through a role-governed **Next.js 15** portal deployed on **Vercel**.
 
-> **🎯 Primary Goal:** Keep one clean, automated, and searchable database of tech opportunities across India with real-time analytics, per-candidate access governance (hourly scopes & daily application quota locks), career tier intelligence, and interactive scraping controls.
-
----
-
-## 📚 Table of Contents
-
-- [🖼️ Architecture & Workflow (Diagram)](#️-architecture--workflow-diagram)
-- [🚀 Quick Start Guide](#-quick-start-guide)
-  - [1. Running the Python Scraper Pipeline](#1-running-the-python-scraper-pipeline)
-  - [2. Starting the Next.js Web Dashboard](#2-starting-the-nextjs-web-dashboard)
-  - [3. Running the Scraper Daemon](#3-running-the-scraper-daemon)
-- [🖥️ Enterprise Web Application Workspaces](#️-enterprise-web-application-workspaces)
-  - [Workspace 1: Candidate Job Explorer & Application Hub](#-workspace-1-candidate-job-explorer--application-hub)
-  - [Workspace 2: Candidate Access Policy & Quota Governance](#-workspace-2-candidate-access-policy--quota-governance)
-  - [Workspace 3: Candidate Application Pipeline](#-workspace-3-candidate-application-pipeline)
-  - [Workspace 4: Experience & Career Intelligence](#-workspace-4-experience--career-intelligence)
-  - [Workspace 5: Market & Geographic Insights](#-workspace-5-market--geographic-insights)
-  - [Workspace 6: Scraper Studio & Live Ingestion](#-workspace-6-scraper-studio--live-ingestion)
-  - [Workspace 7: Admin Governance & RBAC Console](#-workspace-7-admin-governance--rbac-console)
-  - [Workspace 8: Academic Degree Career & Course Advisor](#-workspace-8-academic-degree-career--course-advisor)
-- [✨ Key Features](#-key-features)
-- [🗂️ Project Structure](#️-project-structure)
-- [📊 Canonical 15-Column Schema](#-canonical-15-column-schema)
-- [💾 Persistence & Database Architecture](#-persistence--database-architecture)
-- [🧰 Requirements & Installation](#-requirements--installation)
-- [🔑 Keyword Configuration](#-keyword-configuration)
-- [🌱 Environment Variables](#-environment-variables)
-- [🎛️ Pipeline Command-Line Options](#️-pipeline-command-line-options)
-- [🧪 Testing & Data Quality Audit](#-testing--data-quality-audit)
-- [🤖 Machine Learning Enrichment](#-machine-learning-enrichment)
-- [🛠️ Troubleshooting](#️-troubleshooting)
-- [⚖️ Responsible Scraping & License](#️-responsible-scraping--license)
+> **Screen Specifications & Docs:** See [`docs/README.md`](docs/README.md) for detailed workspace breakdowns across all analytics and admin screens.
 
 ---
 
-## 🖼️ Architecture & Workflow (Diagram)
+## Table of Contents
+
+- [Architecture & Data Flow](#architecture--data-flow)
+- [Quick Start Guide](#quick-start-guide)
+- [Web Application Workspaces & Routes](#web-application-workspaces--routes)
+- [Core Pipeline Features](#core-pipeline-features)
+- [Project Structure](#project-structure)
+- [Canonical Data Schema](#canonical-data-schema)
+- [Persistence, Supabase & Extraction History Sync](#persistence-supabase--extraction-history-sync)
+- [24/7 Automated Rolling Harvester](#247-automated-rolling-harvester)
+- [Requirements & Installation](#requirements--installation)
+- [Configuration & Environment Variables](#configuration--environment-variables)
+- [Pipeline CLI Reference](#pipeline-cli-reference)
+- [Testing & Data Quality Audit](#testing--data-quality-audit)
+- [Machine Learning Enrichment](#machine-learning-enrichment)
+- [Troubleshooting](#troubleshooting)
+- [Responsible Scraping & License](#responsible-scraping--license)
+
+---
+
+## Architecture & Data Flow
 
 ```mermaid
 flowchart TD
-    subgraph SOURCING ["🌐 Multi-Source Job Ingestion"]
-        CFG["⚙️ config.py<br/>Search Keywords & Global Settings"]
-        LI["💼 LinkedIn Scraper<br/>(Scrapling / Anti-Bot Fetcher)"]
-        NK["🔷 Naukri Scraper<br/>(Playwright Headless Browser)"]
-        IN["🎯 Indeed Scraper<br/>(JobSpy Engine)"]
+    subgraph SOURCING ["1. Multi-Source Portal Scrapers"]
+        CFG["config.py / automated_domain_extractor.py<br/>Shared Keywords & 4-Slot Rotation"]
+        LI["LinkedIn Scraper<br/>(scrapling.Fetcher + Guest Detail API)"]
+        NK["Naukri Scraper<br/>(Playwright / StealthyFetcher SPA + JSON-LD)"]
+        IN["Indeed Scraper<br/>(python-jobspy India Search)"]
         CFG --> LI
         CFG --> NK
         CFG --> IN
     end
 
-    subgraph PROCESSING ["⚡ Normalization & Enrichment Engine"]
-        NORM["🔄 Schema Normalizer<br/>Standardize 15 Columns & Indian Tech Hubs"]
-        VAL["✅ Data Quality Validator<br/>Required Fields & Schema Integrity"]
-        ML["🤖 ML Enrichment<br/>Degree & Specialization Inference"]
-        DEDUP["🧹 Smart Deduplication<br/>Unique ID & URL Cache Indexing"]
-        
-        LI --> NORM
-        NK --> NORM
-        IN --> NORM
-        NORM --> VAL
-        VAL --> ML
+    subgraph PROCESSING ["2. Orchestration, Normalization & ML Engine"]
+        ORCH["orchestrator.py :: run_pipeline()<br/>Source Isolation & Field Adapter"]
+        NORM["normalizer.py :: normalize()<br/>100+ Indian Cities, Exp Range Preservation"]
+        FILT["recency.py & role_matcher.py<br/>Freshness Cutoff & Non-Tech Noise Removal"]
+        ML["enrichment.py -> ml_predictor.py<br/>14 Degree + 22 Spec Classes, 64 Skills"]
+        DEDUP["storage.py & audit_logger.py<br/>job_id Dedupe & Cloud Run Telemetry"]
+
+        LI --> ORCH
+        NK --> ORCH
+        IN --> ORCH
+        ORCH --> NORM
+        NORM --> FILT
+        FILT --> ML
         ML --> DEDUP
     end
 
-    subgraph STORAGE ["💾 Data & Persistence Layer"]
-        CSV[("📄 Data/unified_jobs.csv<br/>(Master Canonical Fallback Catalog)")]
-        SQL[("🗄️ Data/portal.db (SQLite)<br/>(Auth, Access Policies, Quotas & Applications)")]
-        SUPA[("☁️ Supabase Cloud (PostgreSQL)<br/>(Remote Sync, RLS & Profiles)")]
-        
-        DEDUP --> CSV
-        CSV --> SQL
-        DEDUP -.->|Sync Worker| SUPA
+    subgraph STORAGE ["3. Hybrid Cloud & Local Persistence"]
+        PG[("Supabase PostgreSQL<br/>public.jobs (FTS), Auth, RLS Policies")]
+        BUCKET[("Supabase Storage Bucket<br/>extraction-history/history.json & runs/")]
+        LOCAL[("Local Disk (Data/ - git-ignored)<br/>unified_jobs.csv, jobs.db, portal.db, Date/")]
+
+        DEDUP --> PG
+        DEDUP --> BUCKET
+        DEDUP --> LOCAL
     end
 
-    subgraph WEBAPP ["🖥️ Next.js Enterprise Web Portal (Port 3000)"]
-        PORTAL["🌐 Next.js App Router (React 19 + Tailwind CSS)"]
-        CSV --> PORTAL
-        SQL --> PORTAL
-        SUPA --> PORTAL
+    subgraph WEBAPP ["4. Next.js 15 Enterprise Web App (Vercel)"]
+        PROXY["lib/supabase/proxy.ts :: updateSession()<br/>Edge Role & Cookie Session Guards"]
+        APIS["18 Next.js API Route Handlers<br/>/api/jobs, /api/degree-report, /api/extraction-history, /api/portal/*"]
+        ADMIN["Admin & Analytics UI<br/>/dashboard, /degree-advisor, /scraper, /market, /experience, /admin, /setup"]
+        PORTAL["Candidate Portal (/portal & /saved-jobs)<br/>Hourly Scopes, Daily Apply Quotas & Tracking"]
 
-        W1["💼 Job Explorer<br/>Source Pills & Direct Apply Modal"]
-        W2["🛡️ Access Policy<br/>Hourly Scopes (24h/48h/72h/All) & Daily Quota Locks"]
-        W3["🔖 Saved Pipeline<br/>Kanban Application Tracker"]
-        W4["🎯 Experience Intel<br/>Distribution Curves & Career Tiers"]
-        W5["🏢 Market & Hubs<br/>Tech Corridors & Hiring Enterprises"]
-        W6["⚡ Scraper Studio<br/>Trigger Live On-Demand Scrapes"]
-        W7["🎓 Degree Advisor<br/>Live Market Analytics & 2-Page PDF Dossier"]
-        W8["🔐 Admin Governance<br/>Candidate Credentials & Policy Editing"]
-
-        PORTAL --> W1
-        PORTAL --> W2
-        PORTAL --> W3
-        PORTAL --> W4
-        PORTAL --> W5
-        PORTAL --> W6
-        PORTAL --> W7
-        PORTAL --> W8
+        PG --> APIS
+        BUCKET --> APIS
+        LOCAL -.-> APIS
+        PROXY --> ADMIN
+        PROXY --> PORTAL
+        APIS --> ADMIN
+        APIS --> PORTAL
     end
-
-    style CFG fill:#4F46E5,color:#fff,stroke:#312E81
-    style LI fill:#0A66C2,color:#fff,stroke:#004182
-    style NK fill:#003366,color:#fff,stroke:#001F3F
-    style IN fill:#2164f3,color:#fff,stroke:#0d47a1
-    style NORM fill:#F59E0B,color:#fff,stroke:#D97706
-    style VAL fill:#10B981,color:#fff,stroke:#059669
-    style ML fill:#EC4899,color:#fff,stroke:#DB2777
-    style DEDUP fill:#8B5CF6,color:#fff,stroke:#7C3AED
-    style CSV fill:#059669,color:#fff,stroke:#047857
-    style SQL fill:#2563EB,color:#fff,stroke:#1D4ED8
-    style SUPA fill:#3ECF8E,color:#000,stroke:#2BA36D
-    style PORTAL fill:#0F172A,color:#fff,stroke:#38BDF8
 ```
 
 ---
 
-## 🚀 Quick Start Guide
+## Quick Start Guide
 
-### 1. Running the Python Scraper Pipeline
-
-The scraper pipeline collects job postings from LinkedIn, Naukri, and Indeed, enriches missing qualifications with ML, and stores canonical results in `Data/unified_jobs.csv`.
+### 1. Run a Live Extraction & Sync to Supabase
 
 ```powershell
-# 1. Activate the Python virtual environment
+# Activate virtual environment
 .\.venv\Scripts\Activate.ps1
 
-# 2. Run full scraper (all 3 sources)
-python main.py --source all
-
-# OR: Quick test run (up to 5 jobs per source)
-python main.py --source all --linkedin-max-jobs 5 --indeed-max-jobs 5 --naukri-max-jobs 5
-
-# OR: Run a specific source only
-python main.py --source linkedin
-python main.py --source naukri
-python main.py --source indeed
+# Run targeted live extraction across all 3 portals and stream directly to Supabase Cloud
+python pipeline/live_scrape_runner.py --sources "LinkedIn,Naukri,Indeed" --keywords "Data Analyst" --location "India" --freshness 24
 ```
 
----
-
-### 2. Starting the Next.js Web Dashboard
-
-The web portal provides an interactive dashboard with search filters, real-time analytics, candidate workspaces, and administrative governance.
+### 2. Run the Classic Unified Pipeline CLI
 
 ```powershell
-# Option A: Run directly from root (convenience npm script)
+# Harvest all 3 sources into Data/unified_jobs.csv and Data/jobs.db
+python main.py --source all
+
+# Quick bounded test run
+python main.py --source all --linkedin-max-jobs 5 --naukri-max-jobs 5 --indeed-max-jobs 5
+```
+
+### 3. Start the Next.js Web Portal
+
+```powershell
+# Option A: Using root npm helper script
 npm run dev
 
-# Option B: Run from the web folder
+# Option B: Inside web/
 cd web
 npm run dev
 ```
 
-Open your browser at **[http://localhost:3000](http://localhost:3000)**.
+Open **[http://localhost:3000](http://localhost:3000)** in your browser.
 
-To build and start the production server:
+For production build & start:
 ```powershell
 cd web
 npm run build
@@ -174,314 +139,193 @@ npm run start
 
 ---
 
-### 3. Running the Scraper Daemon
+## Web Application Workspaces & Routes
 
-To continuously harvest fresh opportunities in the background:
-```powershell
-.\start_scraper_daemon.bat
-```
+Authentication middleware in [`web/lib/supabase/proxy.ts`](web/lib/supabase/proxy.ts) routes `/` automatically based on active credentials (`/portal` for candidates, `/dashboard` for administrators/recruiters, `/login` for guests).
 
----
+| Route | Screen | Target Audience | Core Capabilities |
+| :--- | :--- | :--- | :--- |
+| **`/portal`** | **Candidate Job Portal** | Registered Candidates | Verified job feed scoped to assigned hourly visibility (`24h`/`48h`/`72h`/`all`), direct external apply modal, and persisted daily application quota enforcement. |
+| **`/dashboard`** | **Overview Dashboard** | Recruiters & Admins | Server-side paginated catalog (`data-service.ts`), PostgreSQL Full-Text Search, city/state hub filter, skills & experience range filters (`0–15+y`), and live KPI trends. |
+| **`/dashboard/degree-advisor`** | **Degree Career Advisor** | Students & Advisors | Qualification matching (`B.Sc.`, `M.Sc.`, `BCA`, `MCA`, `B.E./B.Tech`, `All Degrees`), 6 domain tracks (`DA`, `SE`, `AI`, `Cloud`, `DE`, `QA`), pure technical skill ranking, and 1-click PDF dossier export via `jspdf`. |
+| **`/dashboard/experience`** | **Experience Intelligence** | Hiring Managers | Career-tier share, experience distribution curves, and skill evolution across seniority bands. |
+| **`/dashboard/market`** | **India Job Map & Insights** | Market Analysts | Interactive state/city SVG choropleth map across 40+ Indian tech hubs, top hiring companies, and degree breakdown. |
+| **`/dashboard/scraper`** | **Live Extraction Studio** | Admins | Triggers [`pipeline/live_scrape_runner.py`](pipeline/live_scrape_runner.py) via `POST /api/scraper/live` with real-time SSE terminal logs and filtered CSV download (`/api/scraper/export`). |
+| **`/admin`** | **Extraction History & Codes** | Administrators | Polls `/api/extraction-history` every 8s for live Supabase catalog counts, IST calendar runs, LinkedIn/Naukri/Indeed yields, telemetry modal, and candidate invite code generator. |
+| **`/setup`** | **System Settings & Governance** | Master / System Admins | Scraper defaults, candidate status (`Active`/`Stopped`) & policy controls, and server cache invalidation (`/api/portal/cache/flush`). |
+| **`/saved-jobs`** | **Saved Jobs Pipeline** | Authenticated Users | Track bookmarked, applied, and dismissed roles with notes. |
+| **`/login`, `/register`** | **Auth & Onboarding** | All Users | Role-aware login and invitation-code candidate registration backed by Supabase Auth & SQLite fallback. |
 
-## 🖥️ Enterprise Web Application Workspaces
-
-The web application is partitioned into **8 specialized workspaces** designed for candidates, recruiters, and platform administrators:
-
----
-
-### 💼 Workspace 1: Candidate Job Explorer & Application Hub
-**URL:** `/dashboard`
-
-The primary discovery workspace for tech job seekers across India.
-
-```
-+----------------------------------------------------------------------------------------------------+
-|  Welcome back, Candidate!                     [ Last 24h Openings ]    (o) Portal Live Sync Active |
-+------------------------+------------------------+-------------------------+------------------------+
-| TOTAL AVAILABLE JOBS   | TOTAL APPLIED JOBS     | ACTIVELY HIRING COS     | AVAILABLE CATEGORIES   |
-| 268                    | 6                      | 75+                     | 6 Domains              |
-| Active in 24h window   | Applications submitted | Direct Employers        | Python, Data, Java, AI |
-+------------------------+------------------------+-------------------------+------------------------+
-| [Q Search jobs by title, company, or skills... ]        [ All India Locations v ] [ All Categories v ]
-| FILTER BY SOURCE:  (o) All Sources (268)   (*) LinkedIn (5,580+)   (*) Naukri (3,000+)   (*) Indeed (3,700+)
-+----------------------------------------------------------------------------------------------------+
-```
-
-- **Interactive Metric Cards**: Real-time counts for *Total Available Jobs*, *Total Applied Jobs*, *Actively Hiring Companies* (unique hiring employers in the active time window), and *Available Categories*.
-- **Quick Source Pills**: 1-click source filtering (`All Sources`, `LinkedIn`, `Naukri`, `Indeed`) with live volume indicators.
-- **Direct "Apply Now" Workflow**:
-  - Opens a clean application modal pre-filled with candidate name, email, and academic qualifications.
-  - Allows entering an optional candidate note or portfolio/GitHub URL.
-  - Submits the application record directly to `Data/portal.db`.
-  - Automatically redirects the candidate to the original verified job link on LinkedIn, Naukri, or Indeed.
-- **Career Tier Presets**: Filter immediately by Entry (0–2y), Mid (2–5y), Senior (5–8y), and Lead (8+y).
-- **Dual-Range Experience Sliders**: Fine-tune required experience from 0 to 15+ years.
+Additional detailed screen guides live in [`docs/`](docs/README.md).
 
 ---
 
-### 🛡️ Workspace 2: Candidate Access Policy & Quota Governance
-**Location:** Integrated into candidate session and `/admin`
+## Core Pipeline Features
 
-Granular administrative controls to govern data visibility and application volumes per candidate.
+1. **Isolated Multi-Source Scraping** ([`pipeline/orchestrator.py`](pipeline/orchestrator.py))
+   - **LinkedIn** ([`scrapers/linkedin/scraper.py`](scrapers/linkedin/scraper.py)): Uses `scrapling.Fetcher` against guest listings plus fast guest detail endpoints for full job descriptions and experience bounds.
+   - **Naukri** ([`scrapers/naukri/scraper.py`](scrapers/naukri/scraper.py)): Headless Playwright / `StealthyFetcher` SPA crawling with JSON-LD & qualification extraction.
+   - **Indeed** ([`scrapers/indeed/scraper.py`](scrapers/indeed/scraper.py)): Wraps `python-jobspy` (`scrape_jobs` for India) with NaN/`<NA>` cleanup.
+   - If one portal fails with `ScraperError`, `run_pipeline()` isolates the error and continues harvesting from the remaining portals.
 
-- **Configurable Time-Window Data Scopes**:
-  - **Arbitrary Numeric Hours**: Administrators can grant candidates access to jobs from the last **`24`**, **`48`**, or **`72`** hours, or select **`All Data`** for unrestricted access.
-  - Candidate dashboard automatically filters eligible opportunities to match their exact assigned hourly window.
-- **Daily Application Quota Lock**:
-  - Administrators set a daily application ceiling per candidate (e.g., maximum **10 applications per day**).
-  - The system tracks applications submitted by each candidate within the current calendar day in `Data/portal.db`.
-  - **Automatic Safety Lock**: Once the candidate reaches their daily limit (e.g., 10/10), the job explorer automatically locks with a clear alert notice, preventing unauthorized application submissions until the next day.
-- **Live Per-Candidate Policy Editing**: Administrators can modify any registered candidate's data window and daily application limits in real-time from the Admin Governance console without server restarts.
+2. **Normalization, Experience Preservation & Noise Filtering**
+   - **Location Cleaning** ([`pipeline/normalizer.py`](pipeline/normalizer.py)): Resolves Indian hub aliases via `INDIAN_CITY_TO_STATE`, prevents company/benefit strings from leaking into city/state fields, and performs description-based city recovery.
+   - **Exact Experience Range Preservation**: Preserves true posted ranges (e.g., `0–3y`, `0–5y`) instead of collapsing all `0-*` roles into `Fresher (0y)`; only explicit `0–0` / fresher listings display as `Fresher (0y)`.
+   - **Recency & Role Guards** ([`pipeline/recency.py`](pipeline/recency.py), [`pipeline/role_matcher.py`](pipeline/role_matcher.py)): Parses relative timestamps (`"Just now"`, `"4 hours ago"`, `"Today"`, ISO-8601) and filters out non-matching roles (`UNRELATED_ROLES` like telecalling, HR, finance, clinical) while preserving language synonyms (`TECH_LANGUAGE_MAP`).
 
----
+3. **Machine Learning Enrichment** ([`pipeline/enrichment.py`](pipeline/enrichment.py), [`ml/ml_predictor.py`](ml/ml_predictor.py))
+   - Combines rule-first extraction with serialized scikit-learn TF-IDF + Logistic Regression classifiers (`14` degree classes, `22` specialization classes) and a **64-skill / 7-category catalog** plus dynamic skill phrase discovery.
 
-### 🔖 Workspace 3: Candidate Application Pipeline
-**URL:** `/saved-jobs`
-
-A personal candidate tracking pipeline to organize opportunities from discovery to interview.
-
-- **Workflow Statuses**: Move opportunities across `Saved`, `Applied`, `Interviewing`, and `Archived`.
-- **Personal Notes**: Store company contact details, interview rounds, and follow-up reminders.
-- **Direct Apply Links**: Jump straight to original source postings on LinkedIn, Naukri, or Indeed.
+4. **Zero-Stale Cloud Sync**
+   - Streams deduplicated batches directly to Supabase PostgreSQL (`public.jobs`) and syncs run telemetry to Supabase Storage (`extraction-history`), ensuring Vercel deployments stay live without needing git-committed CSVs.
 
 ---
 
-### 🎯 Workspace 4: Experience & Career Intelligence
-**URL:** `/dashboard/experience`
+## Project Structure
 
-Quantitative analytics on experience requirements across the Indian tech ecosystem.
-
-- **Career Tier Market Share**: Distribution curves between Entry, Mid, Senior, and Leadership roles.
-- **0–15y Experience Curve**: Identifies market concentration peaks and industry hiring sweet spots.
-- **Skill Shift Analysis**: Discover how technical skill requirements evolve as seniority increases.
-
----
-
-### 🏢 Workspace 5: Market & Geographic Insights
-**URL:** `/dashboard/market`
-
-Geographic corridor analysis and top hiring companies across India.
-
-- **Top Indian IT Hubs**: Sourcing volume across Bengaluru, Hyderabad, Pune, Delhi NCR, Chennai, Mumbai, and Coimbatore.
-- **Premier Hiring Enterprises**: Leaderboard ranking companies with the highest active postings.
-- **Degree Distribution**: Market breakdown across B.Tech/B.E., MCA, Master's, and diplomas.
-
----
-
-### ⚡ Workspace 6: Scraper Studio & Live Ingestion
-**URL:** `/dashboard/scraper`
-
-Trigger on-demand scraping directly from the web interface or terminal with granular control over platforms, freshness, and geographical scope.
-
-- **Arbitrary Numeric Hours Input**: Directly input any freshness hour duration (e.g., `4`, `8`, `12`, `24`, `72` hours).
-- **Geographic Location Targeting**: Filter by custom location (e.g., `Bengaluru`, `Hyderabad`, `Pune`, `Mumbai`, `Delhi NCR`, `Remote`, `India`).
-- **Multi-Source Isolation**: Toggle any combination of LinkedIn, Naukri, and Indeed.
-- **Live Output Terminal**: Real-time log streaming, breakdown metrics per source platform, and an immediate preview table of newly extracted jobs.
-- **One-Click Batch Export**: Download the current batch of harvested postings directly as CSV.
-
----
-
-### 🔐 Workspace 7: Admin Governance & RBAC Console
-**URL:** `/admin`
-
-Enterprise administration, user role assignments, access code generation, and candidate policy management.
-
-- **Candidate Access Codes**: Generate and distribute registration access codes with preset policies.
-- **Candidate Account Management**: View candidate credentials, email addresses, and verification statuses.
-- **Access Policy Customization**: Adjust data scope hours (`24h`, `48h`, `72h`, `All`) and daily application limits per candidate.
-- **Audit Logs**: Track data exports, scraper dispatch runs, and system modifications.
-
----
-
-### 🎓 Workspace 8: Academic Degree Career & Course Advisor
-**URL:** `/dashboard/degree-advisor`
-
-An AI-assisted academic career guidance engine that maps candidate qualifications (**B.Sc.**, **M.Sc.**, **BCA**, **MCA**, **B.E./B.Tech**, or **Open Degrees**) to verified hiring volumes across India, identifies high-growth tech domains, and outputs targeted, topic-level learning curriculums with direct 2-page PDF report generation.
-
-- **Target Qualification Selection**: Toggle between `B.Sc.`, `M.Sc.`, `BCA`, `MCA`, `B.E. / B.Tech`, and `All Degrees`.
-- **Experience Granularity**: Pivot between `Freshers & Interns (0–1y)`, `Junior (1–3y)`, and `All Experience` levels.
-- **6 Industry Tech Sectors**:
-  - 📊 **DA**: Data Analytics & Business Intelligence
-  - 💻 **SE**: Software Engineering & Full Stack Web Development
-  - 🤖 **AI**: Artificial Intelligence & Machine Learning
-  - ☁️ **Cloud**: Cloud Computing & DevOps Infrastructure
-  - ⚙️ **DE**: Data Engineering & Big Data Pipelines
-  - 🛡️ **QA**: Quality Assurance & Automated Software Testing
-- **Pure Technical Skills Ranking (Zero Soft Skills)**: Bar chart tracking real skill frequency demanded by hiring managers (Python, SQL, Power BI, Excel, AWS, Git, Java, Docker), filtering out non-technical soft skills.
-- **Direct 2-Page Executive PDF Dossier**:
-  - 1-click client-side generation using `jspdf` and `jspdf-autotable` with **zero print dialogs**.
-  - **Track 1**: Primary high-demand curriculum path with fully wrapped overview and modular topic grids.
-  - **Track 2**: Secondary specialization track dynamically selected based on the next highest hiring volume.
-  - **Page 2 Live Openings Directory**: Curated directory of verified live positions matching the candidate's selected domain.
-
----
-
-## ✨ Key Features
-
-### 📥 1. Multi-Source Scraping
-- **LinkedIn**: Fast search using Scrapling anti-bot fetcher with automatic guest API detail enrichment (`/jobs-guest/jobs/api/jobPosting/<id>`) extracting full descriptions, required experience ranges, and skills without browser overhead.
-- **Naukri**: High-fidelity browser automation via Playwright, detailed description parsing, and multi-page crawl.
-- **Indeed**: Broad coverage via JobSpy with location-based filtering.
-- **Centralized Keywords**: Define search queries once in `config.py` — shared across all three scrapers.
-
-### 🔄 2. Data Normalization & Cleaning
-- **Unified 15-Column Schema**: Every posting is structured into identical columns regardless of origin.
-- **Indian IT Corridor Normalization**: Standardizes non-uniform city/state names into canonical tech hubs.
-- **No Null Values**: Empty fields are cleanly populated with `"Not Specified"` to avoid blank records.
-
-### 🤖 3. Machine Learning Enrichment
-- Trained TF-IDF and Logistic Regression classifiers in `ml/models/`.
-- Automatically predicts `degree_required` and `specialization_required` when omitted by recruiters.
-- Safe inference: ML predictions never overwrite explicit data already present in job listings.
-
-### 💾 4. Multi-Layer Storage
-- **CSV (`Data/unified_jobs.csv`)**: Instant tabular view ready for Excel or Google Sheets.
-- **SQLite (`Data/portal.db`)**: Active database managing candidate auth, policy hours, daily limits, and application logs.
-- **Supabase Cloud (PostgreSQL)**: Remote sync for user authentication, row-level security, and web portal persistence.
-
-### 📁 5. Date & Time-Partitioned CSV Data Archiving
-- **Date-Wise Organization (`Data/Date/<YYYY-MM-DD>/`)**: Automatically segregates extracted batches by date in Indian Standard Time (IST).
-- **Time-Stamped Run CSVs (`Jobs_<Domain>_<HHMMSS>.csv`)**: Every hourly extraction run produces an isolated, immutable CSV file named with the exact domain and extraction time.
-- **Master Historical Log (`Data/extraction_history.csv`)**: Full audit record capturing extraction timestamps, domain, keywords, sources, duration, yield, and status.
-
----
-
-## 🗂️ Project Structure
-
-```
+```text
 Job_Scraper/
+├── main.py                              # Master CLI pipeline entrypoint -> Data/unified_jobs.csv & jobs.db
+├── config.py                            # Centralized SEARCH_KEYWORDS, location defaults, and scraper caps
+├── database.py                          # Bidirectional SQLite (jobs.db) <-> CSV <-> Supabase Cloud sync utility
+├── supabase_migration.sql               # PostgreSQL tables, FTS indexes, RPCs, and RLS policies
+├── start_scraper_daemon.bat             # Windows continuous daemon launcher
+├── package.json                         # Root npm convenience scripts (dev/build/start/lint -> web/)
+├── requirements.txt                     # Python & ML dependencies
+├── .env.example                         # Root environment variable template
 │
-├── main.py                    # Master CLI entrypoint for pipeline runs
-├── config.py                  # Search keywords, locations, delays, and settings
-├── database.py                # CSV-to-SQLite database sync engine
-├── start_scraper_daemon.bat   # Windows daemon for background scraping
+├── .github/workflows/
+│   └── continuous_job_scraper.yml       # Hourly GitHub Actions 4-slot rolling harvester
 │
-├── pipeline/                  # Core processing modules
-│   ├── orchestrator.py        # Pipeline workflow coordinator
-│   ├── normalizer.py          # Unified schema transformation & location cleaning
-│   ├── schema.py              # 15-column data contract definition
-│   ├── storage.py             # CSV read/write operations
-│   ├── enrichment.py          # Machine learning enrichment bridge
-│   ├── live_scrape_runner.py  # Headless live scraper runner for the web API
-│   ├── recency.py             # Time window filtering (1h - 30d)
-│   ├── role_matcher.py        # Keyword and title classification
-│   ├── audit_logger.py        # Date & time-partitioned CSV tracking and audit logger
-│   ├── automated_domain_extractor.py # Sequential keyword slot rotation extractor
-│   └── data_quality.py        # Automated schema and integrity audit
+├── pipeline/
+│   ├── orchestrator.py                  # Source isolation, normalization, filtering, enrichment & dedupe
+│   ├── normalizer.py                    # UnifiedJob transformation, Indian hub mapping & exp parsing
+│   ├── schema.py                        # Canonical UnifiedJob dataclass & CSV_FIELDS contract
+│   ├── storage.py                       # JobStore CSV persistence & seen_job_ids.json index
+│   ├── enrichment.py                    # Non-destructive ML enrichment wrapper
+│   ├── data_quality.py                # 12-point dataset integrity & CSV/SQLite parity auditor
+│   ├── recency.py                       # Relative & ISO timestamp recency verification
+│   ├── role_matcher.py                  # Tech stack synonym matching & unrelated role filter
+│   ├── audit_logger.py                  # IST Date CSV archiving + Supabase Storage extraction-history sync
+│   ├── live_scrape_runner.py            # Streamable runner used by CLI, cron, and /api/scraper/live
+│   ├── automated_domain_extractor.py    # 4-slot hourly domain rotator & daemon
+│   ├── supabase_scrape_worker.py        # Direct Supabase batch upserter & scrape_runs queue worker
+│   └── errors.py                        # Domain exceptions (ScraperError, PipelineError, StorageError)
 │
-├── scrapers/                  # Ingestion scrapers
-│   ├── linkedin/scraper.py    # LinkedIn scraper (Scrapling / Fetcher)
-│   ├── naukri/scraper.py      # Naukri scraper (Playwright browser automation)
-│   └── indeed/scraper.py      # Indeed scraper (JobSpy wrapper)
+├── scrapers/
+│   ├── linkedin/scraper.py              # collect_linkedin_jobs()
+│   ├── naukri/scraper.py                # collect_naukri_jobs()
+│   └── indeed/scraper.py                # collect_indeed_jobs()
 │
-├── ml/                        # Machine learning subsystem
-│   ├── ml_predictor.py        # Model loader and inference engine
-│   ├── train_models.py        # Training script for classifiers
-│   └── models/                # Serialized model checkpoints (.pkl)
+├── ml/
+│   ├── ml_predictor.py                  # Degree, specialization, experience & skill inference engine
+│   ├── train_models.py                  # TF-IDF + LogisticRegression model trainer
+│   ├── evaluate_production_accuracy.py  # Production classification accuracy checker
+│   └── models/                          # degree_*.pkl & specialization_*.pkl artifacts
 │
-├── web/                       # Next.js Enterprise Web Application
-│   ├── app/                   # App Router pages (/dashboard, /degree-advisor, /admin)
-│   │   ├── api/portal/        # Candidate auth, access policies, and application APIs
-│   │   ├── api/degree-report/ # REST endpoint for degree career intelligence
-│   │   └── dashboard/         # Candidate Explorer & analytics pages
-│   ├── components/            # Reusable UI components, modals, and governance panels
-│   ├── lib/                   # Data service, portal SQLite DB, taxonomy & PDF generator
-│   │   ├── portal-db.ts       # Candidate auth, hourly scope & daily limit enforcement
-│   │   ├── data-service.ts    # Job dataset loader & source aggregator
-│   │   ├── degree-matching.ts # Title-first classifier & course syllabi definitions
-│   │   └── degree-pdf-generator.ts # Direct 2-page executive PDF dossier engine
-│   ├── package.json           # Node.js dependencies
-│   ├── tailwind.config.ts     # Tailwind theme & color tokens
-│   └── tsconfig.json          # TypeScript path aliases
+├── web/                                 # Next.js 15 App Router Web Portal (Vercel Root Directory)
+│   ├── app/
+│   │   ├── page.tsx                     # Root session-based router (/portal vs /dashboard vs /login)
+│   │   ├── portal/, admin/, setup/, saved-jobs/, login/, register/
+│   │   ├── dashboard/                   # Overview, degree-advisor, experience, market, scraper
+│   │   └── api/                         # 18 Route Handlers (jobs, degree-report, extraction-history, scraper/*, portal/*)
+│   ├── components/                      # 39+ React UI components (maps, charts, modals, governance)
+│   ├── lib/
+│   │   ├── data-service.ts              # Supabase/CSV catalog loader, FTS filters, 10-min cache & stats
+│   │   ├── portal-db.ts                 # Dual Supabase Auth Admin + local SQLite (portal.db) service
+│   │   ├── degree-matching.ts           # Degree eligibility regexes, DA/DE/AI/SE/QA/Cloud classifier & syllabi
+│   │   ├── degree-pdf-generator.ts      # Client-side jsPDF career & curriculum PDF generator
+│   │   ├── taxonomy.ts                  # Shared career tiers, education clusters, city aliases & formatExpDisplay
+│   │   └── supabase/                    # client.ts, server.ts & proxy.ts session guard
+│   ├── package.json
+│   └── .env.example
 │
-├── Data/                      # Output and database directory
-│   ├── portal.db              # Active SQLite DB (auth, quotas, applications)
-│   ├── unified_jobs.csv       # Unified master dataset
-│   ├── latest_extracted_jobs.csv # Most recent extraction batch
-│   ├── seen_job_ids.json      # Deduplication cache index
-│   ├── extraction_history.csv # Extraction telemetry log
-│   └── Date/                  # Historical date-partitioned CSV dumps
-│
-├── tests/                     # Test suites
-│   ├── test_ui_flows.py       # Playwright end-to-end UI tests
-│   ├── test_schema.py         # Schema validation tests
-│   └── test_storage.py        # Storage layer tests
-│
-├── scripts/                   # Production verification scripts
-├── requirements.txt           # Python dependencies
-├── .env.example               # Environment variables template
-└── README.md                  # Project documentation
+├── scripts/                             # Operational backfills, workflow checks & verification scripts
+├── tests/                               # 112 automated pytest unit & integration tests
+├── docs/                                # Workspace specifications & documentation (docs/README.md)
+└── Data/                                # Local git-ignored runtime folder (CSVs, Date/, jobs.db, portal.db)
 ```
 
 ---
 
-## 📊 Canonical 15-Column Schema
+## Canonical Data Schema
 
-| # | Column Name | Type | Description |
-|:---:|---|---|---|
-| 1 | `job_id` | String | Unique hash or platform-specific identifier |
-| 2 | `source` | String | Sourcing origin (`LinkedIn`, `Naukri`, `Indeed`) |
-| 3 | `title` | String | Standardized job title |
-| 4 | `company` | String | Hiring organization name |
-| 5 | `city` | String | Normalized Indian tech hub or city |
-| 6 | `state` | String | Normalized state or region |
-| 7 | `country` | String | Country name (`India`, etc.) |
-| 8 | `min_experience_years` | Float | Minimum required experience in years |
-| 9 | `max_experience_years` | Float | Maximum required experience in years |
-| 10 | `skills` | String | Comma-delimited extracted technical skills |
-| 11 | `degree_required` | String | Minimum qualification (ML-enriched if missing) |
-| 12 | `specialization_required` | String | Academic major (ML-enriched if missing) |
-| 13 | `collected_at` | Timestamp | ISO 8601 scraping timestamp |
-| 14 | `link` | String | Direct canonical URL to original posting |
-| 15 | `full_description` | String | Full job description text |
+[`pipeline/schema.py`](pipeline/schema.py) defines the `UnifiedJob` contract. `CSV_FIELDS` exports the **15 core columns** for CSV snapshots, while `UnifiedJob` and [`supabase_migration.sql`](supabase_migration.sql) (`public.jobs`) track **17 domain columns** plus search & audit fields:
 
----
-
-## 💾 Persistence & Database Architecture
-
-The system uses a robust dual persistence strategy:
-
-1. **`Data/portal.db` (SQLite)**:
-   - `candidate_accounts`: Candidate registration, hashed passwords, contact info, and verification state.
-   - `candidate_access_policies`: Granular access rules per candidate, including data scope hours (`24h`, `48h`, `72h`, `all`) and daily application limits.
-   - `job_applications`: Audit log of every application submitted by candidates (job ID, title, company, notes, submission timestamp).
-   - `admin_access_codes`: Access code pool generated by administrators for candidate onboarding.
-
-2. **`Data/unified_jobs.csv`**:
-   - Master 15-column deduplicated job catalog containing Pan-India opportunities collected from LinkedIn, Naukri, and Indeed.
-   - Serves as the high-speed local fallback dataset for the Next.js portal when Supabase is in offline mode.
-
-3. **Supabase Cloud (PostgreSQL)** *(Optional)*:
-   - Remote database for distributed team sync, remote authentication, and centralized cloud backups.
+| Field | CSV | Postgres (`public.jobs`) | Description |
+| :--- | :---: | :---: | :--- |
+| `job_id` | Yes | `TEXT PRIMARY KEY` | Deterministic canonical ID / URL identifier |
+| `source` | Yes | `TEXT` | Origin portal (`LinkedIn`, `Naukri`, `Indeed`) |
+| `title` | Yes | `TEXT NOT NULL` | Cleaned job title |
+| `company` | Yes | `TEXT` | Hiring employer name |
+| `search_keyword` | Extra | `TEXT` | Query keyword that surfaced the posting |
+| `city`, `state`, `country` | Yes | `TEXT` | Normalized Indian tech hub, state & country |
+| `min_experience_years`, `max_experience_years` | Yes | `TEXT` | Numeric bounds (preserved ranges, e.g., `0`, `3`) |
+| `experience_review` | Extra | `TEXT` | Parsed experience diagnostic notes |
+| `skills` | Yes | `TEXT` | Extracted comma-delimited skills |
+| `degree_required`, `specialization_required` | Yes | `TEXT` | Explicit or ML-inferred qualification & domain |
+| `collected_at` | Yes | `TEXT` | ISO-8601 ingestion timestamp |
+| `link` | Yes | `TEXT` | Verified canonical posting URL |
+| `full_description` | Yes | `TEXT` | Full role requirements & description text |
+| `search_vector`, `created_at`, `updated_at` | — | Generated / `TIMESTAMPTZ` | PostgreSQL GIN full-text index & row timestamps |
 
 ---
 
-## 🧰 Requirements & Installation
+## Persistence, Supabase & Extraction History Sync
+
+1. **Supabase PostgreSQL ([`supabase_migration.sql`](supabase_migration.sql)):**
+   - `public.jobs`: Primary cloud job catalog with GIN FTS index (`idx_jobs_search_vector`), public `SELECT` RLS, and `service_role` full write access.
+   - `profiles`, `user_roles`, `saved_jobs`, `audit_logs`, `scrape_runs`: RBAC & queue support tables.
+   - `public.extraction_history`: Optional relational audit ledger table for extraction runs.
+
+2. **Supabase Storage (`extraction-history` bucket) & Cloud Ledger:**
+   - [`pipeline/audit_logger.py`](pipeline/audit_logger.py) records each scrape run into local `Data/extraction_history.csv` + `Data/Date/<YYYY-MM-DD>/Jobs_<Domain>_<HHMMSS>.csv` AND calls `sync_run_to_supabase()` to upload atomic per-run JSON files (`runs/<YYYY-MM-DD>/*.json`) and update `history.json` (`cache-control: 0`) in Supabase Storage.
+   - [`web/app/api/extraction-history/route.ts`](web/app/api/extraction-history/route.ts) merges records from Supabase Storage, optional `public.extraction_history`, and local CSVs (if present), and queries live `public.jobs` exact count so Vercel `/admin` always displays real-time totals.
+
+3. **Portal Authentication & Candidate Quotas ([`web/lib/portal-db.ts`](web/lib/portal-db.ts)):**
+   - Persists registered candidate profiles, roles (`candidate`, `system_admin`, `master_admin`), `data_scope_hours`, `daily_apply_limit`, and submitted applications via **Supabase Auth (`auth.admin` metadata)** across serverless cold starts, paired with local SQLite (`Data/portal.db`: `users`, `admin_codes`, `job_applications`, `portal_sessions`, `system_settings`).
+
+---
+
+## 24/7 Automated Rolling Harvester
+
+[`.github/workflows/continuous_job_scraper.yml`](.github/workflows/continuous_job_scraper.yml) schedules `cron: '35 * * * *'` (or manual `workflow_dispatch`) to execute [`pipeline/automated_domain_extractor.py`](pipeline/automated_domain_extractor.py) with a gapless **4-hour freshness window** rotating sequentially across 4 domain slots:
+
+| Slot | Domain Name | Scheduled UTC/Clock Hours | Target Keywords |
+| :---: | :--- | :--- | :--- |
+| **0** | `Data & Analytics` | `0, 4, 8, 12, 16, 20` | `data analyst, data scientist, data engineer, business analyst, power bi` |
+| **1** | `Python Development` | `1, 5, 9, 13, 17, 21` | `python developer, python backend, django developer, fastapi developer` |
+| **2** | `Java Development` | `2, 6, 10, 14, 18, 22` | `java developer, full stack java, spring boot developer, core java` |
+| **3** | `Cloud & DevOps` | `3, 7, 11, 15, 19, 23` | `cloud engineer, aws devops, azure engineer, kubernetes developer` |
+
+To run automated harvests on GitHub Actions, set these 3 repository secrets under **Settings → Secrets and variables → Actions**:
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+
+---
+
+## Requirements & Installation
 
 - **Python 3.10+**
-- **Node.js 18+ & npm** (for the Web Dashboard)
+- **Node.js 18+ & npm** (for Next.js 15 in `web/`)
 - **Git**
-- **Windows PowerShell** (or Linux/macOS terminal)
-
-### Setup Steps:
 
 ```powershell
-# 1. Clone repository
-git clone https://github.com/Kokss28/Job_Scraper.git
-cd Job_Scraper
+# 1. Clone repository (or switch to Production branch)
+git clone https://github.com/Thoorigai-Infotech-Academy/job_consolidation_portal.git
+cd job_consolidation_portal
 
-# 2. Setup Python Virtual Environment
+# 2. Setup Python Virtual Environment & Dependencies
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-
-# 3. Install Python Dependencies
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 
-# 4. Install Playwright Browser (Chromium)
+# 3. Install Playwright Chromium Browser
 playwright install chromium
 
-# 5. Install Web Application Dependencies
+# 4. Install Next.js Web Portal Dependencies
 cd web
 npm install
 cd ..
@@ -489,132 +333,119 @@ cd ..
 
 ---
 
-## 🔑 Keyword Configuration
+## Configuration & Environment Variables
 
-All search keywords are maintained in a **single file** — [`config.py`](config.py):
-
-```python
-DEFAULT_SEARCH_KEYWORDS = [
-    "data analyst",
-    "python developer",
-    "data scientist",
-    "business analyst",
-]
-```
-
-Any changes made here automatically propagate across LinkedIn, Naukri, and Indeed on the next scrape run.
-
----
-
-## 🌱 Environment Variables
-
-Create a `.env` file in the project root to customize paths and scraper limits:
-
+### 1. Root `.env` (Python Pipeline & Scrapers — see [`.env.example`](.env.example))
 ```env
 PIPELINE_OUTPUT_DIR=Data
 LINKEDIN_LOCATION=India
-LINKEDIN_MAX_JOBS_PER_KEYWORD=50
-LINKEDIN_MAX_AGE_HOURS=24
+LINKEDIN_MAX_JOBS_PER_KEYWORD=100
+LINKEDIN_JOBS_PER_PAGE=25
+LINKEDIN_MAX_AGE_HOURS=4
 NAUKRI_MAX_PAGES=5
-NAUKRI_MAX_JOBS=50
+NAUKRI_MAX_JOBS=100
 NAUKRI_HEADLESS=true
 INDEED_LOCATION=India
 INDEED_MAX_JOBS_PER_KEYWORD=50
 INDEED_MAX_AGE_HOURS=168
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-secret-key
 ```
 
-For the web application, optional Supabase credentials can be added to `web/.env.local`:
+### 2. Web `web/.env.local` (Next.js App & Vercel — see [`web/.env.example`](web/.env.example))
 ```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-anon-key
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-or-anon-key
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-secret-key
+```
+
+### 3. Search Keywords ([`config.py`](config.py))
+Override keywords in `.env` (`SEARCH_KEYWORDS=data analyst,python developer`) or edit `DEFAULT_SEARCH_KEYWORDS` in [`config.py`](config.py) to update shared search terms across LinkedIn, Naukri, and Indeed.
+
+---
+
+## Pipeline CLI Reference
+
+```powershell
+# Live runner (streams to Supabase Cloud + Extraction History + local CSV)
+python pipeline/live_scrape_runner.py --sources "LinkedIn,Naukri,Indeed" --keywords "Python developer" --freshness 24 --location "Bengaluru" --enable-details
+
+# Rolling 4-slot domain extractor (single auto slot, explicit slot, or continuous loop)
+python pipeline/automated_domain_extractor.py --enable-details
+python pipeline/automated_domain_extractor.py --slot 0 --enable-details
+python pipeline/automated_domain_extractor.py --daemon --enable-details
+
+# Database sync utilities (database.py)
+python database.py --target all        # unified_jobs.csv -> SQLite & Supabase
+python database.py --pull              # Supabase Cloud -> local SQLite & unified_jobs.csv
+
+# Backfill local Data/extraction_history.csv into Supabase Storage
+python pipeline/audit_logger.py --backfill-supabase
+```
+
+Key flags for `main.py`: `--source {linkedin,naukri,indeed,both,all}`, `--output-dir`, `--rebuild-output`, `--no-enrichment`, `--linkedin-keywords`, `--linkedin-max-jobs`, `--linkedin-max-age-hours`, `--naukri-titles`, `--naukri-max-pages`, `--naukri-max-jobs`, `--naukri-headless`, `--naukri-detail-pages`, `--indeed-keywords`, `--indeed-max-jobs`, `--indeed-max-age-hours`.
+
+---
+
+## Testing & Data Quality Audit
+
+```powershell
+# Run all 112 Python unit tests (uses mocks; isolated from production Supabase)
+.\.venv\Scripts\python.exe -m pytest -q tests/
+
+# Run 12-point CSV & SQLite dataset integrity audit
+.\.venv\Scripts\python.exe -m pipeline.data_quality
+
+# Run Playwright UI flow tests (against running local Next.js server)
+.\.venv\Scripts\python.exe tests/test_ui_flows.py
+
+# Type-check & build Next.js production bundle
+cd web
+npx tsc --noEmit
+npm run build
 ```
 
 ---
 
-## 🎛️ Pipeline Command-Line Options
+## Machine Learning Enrichment
 
-| Option | Argument | Description |
-|---|---|---|
-| `--source` | `all`, `both`, `linkedin`, `naukri`, `indeed` | Sourcing platform to target (default: `all`) |
-| `--output-dir` | `Data` | Directory for storing CSV, database, and cache |
-| `--no-enrichment` | *(Flag)* | Disables the ML model inference step |
-| `--rebuild-output` | *(Flag)* | Clears existing data before running |
-| `--linkedin-max-jobs` | Integer (e.g. `10`) | Limit LinkedIn jobs collected per keyword |
-| `--linkedin-max-age-hours` | Integer (e.g. `4`) | Collect LinkedIn postings from last N hours |
-| `--naukri-max-pages` | Integer (e.g. `3`) | Max pages crawled on Naukri |
-| `--naukri-max-jobs` | Integer (e.g. `20`) | Max postings scraped on Naukri |
-| `--naukri-detail-pages` | *(Flag)* | Visit detail pages for deeper skill extraction |
-| `--indeed-max-jobs` | Integer (e.g. `25`) | Limit Indeed postings collected per keyword |
-| `--indeed-max-age-hours` | Integer (e.g. `24`) | Postings freshness cutoff for Indeed |
+Pre-trained scikit-learn pipelines (`TfidfVectorizer` + `LogisticRegression`) in [`ml/models/`](ml/models/) and [`ml/ml_predictor.py`](ml/ml_predictor.py):
+- **Degree Classifier (`degree_model.pkl`)**: **14 classes** (`Any Bachelor's Degree`, `Any Master's Degree`, `B.Com`, `B.E/B.Tech`, `B.Sc`, `BBA`, `BCA`, `Diploma`, `M.E/M.Tech`, `M.Sc`, `MBA`, `MCA`, `Not Specified`, `PhD`) with explicit regex extraction before calibrated ML fallback (`confidence >= 28%`).
+- **Specialization Classifier (`specialization_model.pkl`)**: **22 classes** (`Artificial Intelligence`, `Business Analytics`, `Cloud Computing`, `Cyber Security`, `Data Analyst`, `Data Engineering`, `Data Science`, `Software Engineering`, `Software Testing`, `Web Development`, and core engineering/business disciplines) using title-first rules -> description regex -> ML fallback (`confidence >= 25%`).
+- **Skill Extraction**: Scans **64 canonical skills across 7 categories** plus dynamic technical phrase discovery without altering explicit parsed values.
 
-### Live Scraper Engine CLI (`pipeline/live_scrape_runner.py`)
-
-Run targeted, on-demand live extractions with precise hours and location targeting:
-
-```powershell
-python pipeline/live_scrape_runner.py --sources "LinkedIn,Naukri,Indeed" --keywords "Python developer" --freshness 8 --location "Bengaluru"
-```
-
----
-
-## 🧪 Testing & Data Quality Audit
-
-**Run the automated test suite:**
-```powershell
-pytest tests/
-```
-
-**Run End-to-End Web UI Tests (Playwright):**
-```powershell
-python tests/test_ui_flows.py
-```
-
-**Run the Data Quality Auditor:**
-```powershell
-python -m pipeline.data_quality
-```
-Verifies 15-column structural integrity, detects duplicate job IDs, checks required fields, and confirms dataset consistency.
-
----
-
-## 🤖 Machine Learning Enrichment
-
-Located in [`ml/`](ml/), this subsystem classifies missing educational requirements using pre-trained scikit-learn models:
-- **`ml/models/degree_model.pkl`**: Predicts educational tier (`B.Tech / B.E.`, `BCA / MCA`, `Master's`, etc.).
-- **`ml/models/specialization_model.pkl`**: Predicts academic domain (`Computer Science`, `Data Science`, `IT`, etc.).
-
-To evaluate or retrain the models:
+Retrain or evaluate accuracy with:
 ```powershell
 python ml/train_models.py
+python ml/evaluate_production_accuracy.py
 ```
 
 ---
 
-## 🛠️ Troubleshooting
+## Troubleshooting
 
 | Issue | Resolution |
-|---|---|
-| `Cannot find module 'package.json'` | Ensure you ran `npm install` inside the `web/` directory. |
-| `playwright._impl._errors.Error: Executable doesn't exist` | Run `playwright install chromium` in your activated virtual environment. |
-| LinkedIn returns 0 jobs | LinkedIn results depend on recency filters; broaden `--linkedin-max-age-hours 24`. |
-| Naukri browser closes immediately | Verify `NAUKRI_HEADLESS=true` or run with `--naukri-headless true`. |
-| Candidate Application Locked | The candidate has reached their configured daily application quota. Adjust the limit in `/admin` if needed. |
+| :--- | :--- |
+| `Extraction History` shows `0` runs on Vercel | Ensure GitHub Actions Secrets (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) match your active Supabase project and run `python pipeline/audit_logger.py --backfill-supabase`. |
+| `Cannot find module 'package.json'` | Run `npm install` inside `web/` (`cd web; npm install`). |
+| `Executable doesn't exist` (Playwright) | Run `playwright install chromium` inside `.venv`. |
+| LinkedIn returns 0 postings | Broaden recency via `--linkedin-max-age-hours 24` or `--freshness 24`. |
+| Candidate portal shows quota lock | Daily application quota (`daily_apply_limit`) reached for today; adjust limits in `/setup` or `/admin`. |
 
 ---
 
-## ⚖️ Responsible Scraping & License
+## Responsible Scraping & License
 
-This software is provided for **educational, personal career tracking, and research purposes**. When scraping:
-- Respect target website Terms of Service and `robots.txt`.
-- Maintain modest concurrency and polite request intervals.
-- Do not attempt to bypass CAPTCHAs, authentication barriers, or paywalls.
+This software is intended for **career analytics, portfolio tracking, and educational research**. Respect target websites' Terms of Service and `robots.txt`, keep delays polite, and never bypass CAPTCHAs or paywalls.
 
-Distributed under the **MIT License**. See [LICENSE](LICENSE) for details.
+Licensed under the **MIT License** — see [LICENSE](LICENSE).
 
 ---
 
-## 👤 Author
+## Author
 
 **Kokila M.**  
 - GitHub: [@Kokss28](https://github.com/Kokss28)  
-- Repository: [Job_Scraper](https://github.com/Kokss28/Job_Scraper)
+- Repositories: [Kokss28/Job_Scraper](https://github.com/Kokss28/Job_Scraper) • [Thoorigai-Infotech-Academy/job_consolidation_portal](https://github.com/Thoorigai-Infotech-Academy/job_consolidation_portal)
