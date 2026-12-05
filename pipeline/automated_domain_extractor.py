@@ -8,7 +8,7 @@ Defines the 4 target domains and executes rolling extractions based on the hourl
 - Slot 3 (Hours 3, 7, 11, 15, 19, 23): Cloud & DevOps
 
 Features:
-- Time window: Last 4 Hours for continuous gapless coverage.
+- Time window: Last 24 Hours for reliable gapless coverage across Naukri, LinkedIn, and Indeed.
 - NO MAX JOB LIMIT: Extracts all matching jobs available within the time window.
 - Auto-syncs new records to local SQLite and Supabase Cloud.
 - Single-slot mode: Perfect for GitHub Actions cron or Linux/Windows cron.
@@ -43,7 +43,7 @@ DOMAIN_SLOTS: List[Dict[str, Any]] = [
         "name": "Data & Analytics",
         "hours": [0, 4, 8, 12, 16, 20],
         "keywords": "data analyst, data scientist, data engineer, business analyst, power bi",
-        "freshness": 4.0,
+        "freshness": 24.0,
         "description": "All data-related roles, BI reporting, analytics, and data engineering",
     },
     {
@@ -51,7 +51,7 @@ DOMAIN_SLOTS: List[Dict[str, Any]] = [
         "name": "Python Development",
         "hours": [1, 5, 9, 13, 17, 21],
         "keywords": "python developer, python backend, django developer, fastapi developer",
-        "freshness": 4.0,
+        "freshness": 24.0,
         "description": "Python core, backend web frameworks, APIs, and microservices",
     },
     {
@@ -59,7 +59,7 @@ DOMAIN_SLOTS: List[Dict[str, Any]] = [
         "name": "Java Development",
         "hours": [2, 6, 10, 14, 18, 22],
         "keywords": "java developer, full stack java, spring boot developer, core java",
-        "freshness": 4.0,
+        "freshness": 24.0,
         "description": "Java enterprise, Spring Boot ecosystem, and Full Stack Java engineering",
     },
     {
@@ -67,7 +67,7 @@ DOMAIN_SLOTS: List[Dict[str, Any]] = [
         "name": "Cloud & DevOps",
         "hours": [3, 7, 11, 15, 19, 23],
         "keywords": "cloud engineer, aws devops, azure engineer, kubernetes developer",
-        "freshness": 4.0,
+        "freshness": 24.0,
         "description": "Cloud infrastructure (AWS/Azure/GCP), CI/CD pipelines, and Kubernetes",
     },
 ]
@@ -115,19 +115,75 @@ def keyword_to_slot(kw: str) -> Optional[int]:
     return None
 
 
-def detect_last_harvested_slot() -> Optional[int]:
-    """
-    Checks Supabase Cloud and local state to identify the domain slot executed most recently.
-    """
-    # 1. Try querying Supabase Cloud for the most recent jobs' search_keyword
+def _extract_slot_from_history_run(run: Dict[str, Any]) -> Optional[int]:
+    """Extract a valid domain slot (0-3) from an extraction history entry."""
+    if not isinstance(run, dict):
+        return None
+
+    status = str(run.get("Status") or "").strip().upper()
+    if status.startswith("FAIL"):
+        return None
+
+    import re
+    slot_raw = str(run.get("Slot") or "").strip()
+    match = re.search(r"\b([0-3])\b", slot_raw)
+    if match:
+        return int(match.group(1))
+
+    domain_name = str(run.get("Domain") or "").strip().lower()
+    if domain_name:
+        for config in DOMAIN_SLOTS:
+            if config["name"].lower() == domain_name:
+                return config["slot"]
+    return None
+
+
+def _get_supabase_service_client():
+    """Create a Supabase service client when configured, or return None."""
     try:
         from dotenv import load_dotenv
         load_dotenv(ROOT_DIR / ".env")
-        sb_url = os.getenv("SUPABASE_URL") or os.getenv("NEXT_PUBLIC_SUPABASE_URL")
-        sb_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-        if sb_url and sb_key and not sb_key.startswith("your_"):
-            from supabase import create_client
-            client = create_client(sb_url, sb_key)
+    except Exception:
+        pass
+
+    sb_url = os.getenv("SUPABASE_URL") or os.getenv("NEXT_PUBLIC_SUPABASE_URL")
+    sb_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    if not sb_url or not sb_key or sb_key.startswith("your_"):
+        return None
+
+    from supabase import create_client
+    return create_client(sb_url, sb_key)
+
+
+def detect_last_harvested_slot() -> Optional[int]:
+    """
+    Checks Supabase extraction history, recent jobs, and local state to identify
+    the domain slot executed most recently.
+    """
+    try:
+        client = _get_supabase_service_client()
+        if client is not None:
+            # 1. Primary source: exact completed slot from cloud extraction-history/history.json
+            try:
+                from pipeline.audit_logger import (
+                    SUPABASE_HISTORY_BUCKET,
+                    SUPABASE_HISTORY_INDEX_PATH,
+                    _parse_sort_timestamp,
+                )
+                raw_bytes = client.storage.from_(SUPABASE_HISTORY_BUCKET).download(SUPABASE_HISTORY_INDEX_PATH)
+                payload = json.loads(raw_bytes.decode("utf-8"))
+                runs = payload.get("runs", []) if isinstance(payload, dict) else (payload if isinstance(payload, list) else [])
+                if runs:
+                    sorted_runs = sorted(runs, key=lambda r: (_parse_sort_timestamp(r), str(r.get("Run_Key") or "")), reverse=True)
+                    for run in sorted_runs:
+                        slot = _extract_slot_from_history_run(run)
+                        if slot is not None:
+                            log(f"Supabase extraction history last completed Slot {slot} ({DOMAIN_SLOTS[slot]['name']}) at {run.get('Extraction_Time_IST', 'unknown')}")
+                            return slot
+            except Exception as hist_exc:
+                log(f"Supabase history slot lookup note: {hist_exc}")
+
+            # 2. Secondary fallback: match recent job titles in Supabase jobs table
             res = client.table("jobs").select("title, created_at").order("created_at", desc=True).limit(25).execute()
             if res.data:
                 for r in res.data:
@@ -138,7 +194,7 @@ def detect_last_harvested_slot() -> Optional[int]:
     except Exception as exc:
         log(f"Supabase state check note: {exc}")
 
-    # 2. Fallback to local state file
+    # 3. Local state file fallback
     if STATE_FILE.exists():
         try:
             with open(STATE_FILE, "r", encoding="utf-8") as f:
@@ -189,12 +245,13 @@ def execute_extraction(
     location: str = "India",
     dry_run: bool = False,
     enable_details: bool = False,
+    freshness_hours: Optional[float] = None,
 ) -> int:
     """Executes a single domain extraction without any max job limits."""
     slot = domain_config["slot"]
     name = domain_config["name"]
     keywords = domain_config["keywords"]
-    freshness = domain_config["freshness"]
+    freshness = float(freshness_hours) if freshness_hours is not None else float(domain_config["freshness"])
 
     log("=" * 78)
     log(f"STARTING AUTOMATED EXTRACTION: SLOT {slot} -> {name.upper()}")
@@ -321,6 +378,12 @@ def main():
         action="store_false",
         help="Disable Naukri detail page fetching for faster card-only scraping.",
     )
+    parser.add_argument(
+        "--freshness",
+        type=float,
+        default=None,
+        help="Override recency lookback window in hours (defaults to slot setting: 24.0h).",
+    )
 
     args = parser.parse_args()
 
@@ -355,6 +418,7 @@ def main():
         location=args.location,
         dry_run=args.dry_run,
         enable_details=args.enable_details,
+        freshness_hours=args.freshness,
     )
     sys.exit(code)
 

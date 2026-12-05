@@ -15,7 +15,7 @@ def test_domain_slots_count_and_hours():
     assert "data analyst" in slot0["keywords"]
     assert "power bi" in slot0["keywords"]
     assert slot0["hours"] == [0, 4, 8, 12, 16, 20]
-    assert slot0["freshness"] == 4.0
+    assert slot0["freshness"] == 24.0
 
     # Verify Slot 1: Python Development
     slot1 = DOMAIN_SLOTS[1]
@@ -23,7 +23,7 @@ def test_domain_slots_count_and_hours():
     assert "python developer" in slot1["keywords"]
     assert "fastapi developer" in slot1["keywords"]
     assert slot1["hours"] == [1, 5, 9, 13, 17, 21]
-    assert slot1["freshness"] == 4.0
+    assert slot1["freshness"] == 24.0
 
     # Verify Slot 2: Java Development
     slot2 = DOMAIN_SLOTS[2]
@@ -31,7 +31,7 @@ def test_domain_slots_count_and_hours():
     assert "java developer" in slot2["keywords"]
     assert "spring boot developer" in slot2["keywords"]
     assert slot2["hours"] == [2, 6, 10, 14, 18, 22]
-    assert slot2["freshness"] == 4.0
+    assert slot2["freshness"] == 24.0
 
     # Verify Slot 3: Cloud & DevOps
     slot3 = DOMAIN_SLOTS[3]
@@ -39,7 +39,7 @@ def test_domain_slots_count_and_hours():
     assert "cloud engineer" in slot3["keywords"]
     assert "kubernetes developer" in slot3["keywords"]
     assert slot3["hours"] == [3, 7, 11, 15, 19, 23]
-    assert slot3["freshness"] == 4.0
+    assert slot3["freshness"] == 24.0
 
 
 def test_modulo_hour_mapping():
@@ -85,4 +85,37 @@ def test_sequential_rotation_sequence():
     for slot in range(4):
         next_slot = (slot + 1) % 4
         assert next_slot == (slot + 1 if slot < 3 else 0)
+
+
+def test_extract_slot_from_history_run():
+    from pipeline.automated_domain_extractor import _extract_slot_from_history_run
+
+    assert _extract_slot_from_history_run({"Slot": "Slot 2", "Status": "SUCCESS"}) == 2
+    assert _extract_slot_from_history_run({"Slot": "Manual", "Domain": "Cloud & DevOps", "Status": "SUCCESS"}) == 3
+    assert _extract_slot_from_history_run({"Slot": "Slot 1", "Status": "FAILED"}) is None
+    assert _extract_slot_from_history_run({"Slot": "Manual", "Domain": "Custom Extraction", "Status": "SUCCESS"}) is None
+
+
+def test_detect_last_harvested_slot_reads_history_json(mocker):
+    import json
+    from types import SimpleNamespace
+    from pipeline import automated_domain_extractor as extractor
+
+    history_payload = json.dumps({
+        "runs": [
+            {"Extraction_Time_UTC": "2026-12-05 02:05:22 UTC", "Slot": "Slot 2", "Domain": "Java Development", "Status": "SUCCESS", "Run_Key": "a"},
+            {"Extraction_Time_UTC": "2026-12-05 07:17:02 UTC", "Slot": "Slot 3", "Domain": "Cloud & DevOps", "Status": "SUCCESS", "Run_Key": "b"},
+            {"Extraction_Time_UTC": "2026-12-05 08:00:00 UTC", "Slot": "Manual", "Domain": "Custom Extraction", "Status": "SUCCESS", "Run_Key": "c"},
+        ]
+    }).encode("utf-8")
+
+    mock_bucket = mocker.MagicMock()
+    mock_bucket.download.return_value = history_payload
+    mock_client = SimpleNamespace(
+        storage=SimpleNamespace(from_=lambda _name: mock_bucket)
+    )
+    mocker.patch.object(extractor, "_get_supabase_service_client", return_value=mock_client)
+
+    assert extractor.detect_last_harvested_slot() == 3
+    assert extractor.get_next_rotation_slot() == 0
 
