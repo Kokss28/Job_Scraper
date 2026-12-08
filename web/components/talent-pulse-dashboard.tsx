@@ -1458,16 +1458,16 @@ export function TalentPulseDashboard({
     }
 
     const found = CITY_NODES.find((c) => c.name.toLowerCase() === cityName.toLowerCase());
-    if (found && found.stateId) {
-      const stateObj = INDIA_STATES.find((s) => s.id === found.stateId);
-      if (stateObj && !selectedState) {
-        setSelectedState({
-          id: stateObj.id,
-          code: found.state,
-          name: stateObj.name,
-          totalJobs: stateJobCounts[stateObj.id] || 0,
-        });
-      }
+    const stateObj = found?.stateId ? INDIA_STATES.find((s) => s.id === found.stateId) : undefined;
+    if (found && stateObj) {
+      setSelectedState({
+        id: stateObj.id,
+        code: found.state,
+        name: stateObj.name,
+        totalJobs: stateJobCounts[stateObj.id] || 0,
+      });
+    } else {
+      setSelectedState(null);
     }
 
     setSelectedCity(cityName);
@@ -1484,7 +1484,7 @@ export function TalentPulseDashboard({
   const refreshFromDatabase = useCallback(async (forced: boolean = false) => {
     try {
       setIsSyncing(true);
-      const res = await fetch(`/api/jobs?refresh=${forced ? "true" : "false"}`);
+      const res = await fetch(`/api/jobs?refresh=${forced ? "true" : "false"}&pageSize=100`);
       if (res.ok) {
         const data = await res.json();
         if (data.jobs && Array.isArray(data.jobs)) {
@@ -1506,6 +1506,15 @@ export function TalentPulseDashboard({
     return () => clearInterval(interval);
   }, [refreshFromDatabase]);
 
+  const hasActiveScopeFilter =
+    selectedCity !== "All India" ||
+    Boolean(selectedState) ||
+    Boolean(selectedSkillFilter) ||
+    searchQuery.trim().length > 0 ||
+    timeWindow !== "all" ||
+    selectedSourceFilter !== "all" ||
+    selectedExpFilter !== "all";
+
   // Server-side full database search & filtering across all Supabase records (H4 fix + Recency + Column filters)
   useEffect(() => {
     const hasSearch = searchQuery.trim().length > 0;
@@ -1518,22 +1527,30 @@ export function TalentPulseDashboard({
 
     // If national default overview with no search/filters and on page 1, use initial preloaded jobs
     if (!hasSearch && !hasSkill && !hasCity && !hasState && !hasTimeWindow && !hasSource && !hasExp && currentPage === 1) {
+      setIsServerLoading(false);
       setServerJobs(null);
       setServerTotalCount(null);
       return;
     }
 
+    const controller = new AbortController();
+    setIsServerLoading(true);
+    setServerJobs(null);
+    setServerTotalCount(null);
+
     const timer = setTimeout(async () => {
       try {
-        setIsServerLoading(true);
         const params = new URLSearchParams({
           page: String(currentPage),
           pageSize: String(PAGE_SIZE),
         });
         if (hasSearch) params.set("q", searchQuery.trim());
         if (hasSkill && selectedSkillFilter) params.set("skill", selectedSkillFilter);
-        if (hasCity) params.set("city", selectedCity);
-        if (hasState && selectedState) params.set("state", selectedState.name);
+        if (hasCity) {
+          params.set("city", selectedCity);
+        } else if (hasState && selectedState) {
+          params.set("state", selectedState.name);
+        }
         if (hasSource) params.set("source", selectedSourceFilter);
         if (hasExp) params.set("experience", selectedExpFilter);
 
@@ -1542,22 +1559,32 @@ export function TalentPulseDashboard({
           params.set("hours", String(currentWindow.hours));
         }
 
-        const res = await fetch(`/api/jobs?${params.toString()}`);
+        const res = await fetch(`/api/jobs?${params.toString()}`, { signal: controller.signal });
         if (res.ok) {
           const data = await res.json();
-          if (data.jobs && Array.isArray(data.jobs)) {
+          if (!controller.signal.aborted && data.jobs && Array.isArray(data.jobs)) {
             setServerJobs(data.jobs);
             setServerTotalCount(typeof data.total === "number" ? data.total : data.jobs.length);
           }
+        } else if (!controller.signal.aborted) {
+          setServerJobs([]);
+          setServerTotalCount(0);
         }
-      } catch (err) {
-        console.warn("Failed to fetch server jobs:", err);
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          console.warn("Failed to fetch server jobs:", err);
+        }
       } finally {
-        setIsServerLoading(false);
+        if (!controller.signal.aborted) {
+          setIsServerLoading(false);
+        }
       }
     }, 250);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [searchQuery, selectedSkillFilter, selectedCity, selectedState, timeWindow, selectedSourceFilter, selectedExpFilter, currentPage]);
 
   // Dynamic relative time for last extraction run
@@ -1726,10 +1753,17 @@ export function TalentPulseDashboard({
     return "India";
   }, [selectedCity, selectedState]);
 
+  // Prefer local matching scope, falling back to live server results when filtered city/state isn't in client cache
+  const analyticsScopeJobs = useMemo(() => {
+    if (activeAnalyticsJobs.length > 0) return activeAnalyticsJobs;
+    if (hasActiveScopeFilter && serverJobs && serverJobs.length > 0) return serverJobs;
+    return jobs.length > 0 ? jobs : [];
+  }, [activeAnalyticsJobs, hasActiveScopeFilter, serverJobs, jobs]);
+
   // Dynamic skills extraction computed specifically for the active scope
   const { cityTopSkills, cityTotalSkillInstances } = useMemo(() => {
     const skillCounts = new Map<string, number>();
-    const baseJobs = activeAnalyticsJobs.length > 0 ? activeAnalyticsJobs : (jobs.length > 0 ? jobs : []);
+    const baseJobs = analyticsScopeJobs;
     const totalJobs = baseJobs.length || 1;
     let totalInstances = 0;
 
@@ -1771,11 +1805,11 @@ export function TalentPulseDashboard({
       ],
       cityTotalSkillInstances: totalInstances || 100,
     };
-  }, [activeAnalyticsJobs, jobs]);
+  }, [analyticsScopeJobs]);
 
   // Dynamic experience split for the active scope (Entry, Mid, Senior)
   const cityExpSplit = useMemo(() => {
-    const baseJobs = activeAnalyticsJobs.length > 0 ? activeAnalyticsJobs : (jobs.length > 0 ? jobs : []);
+    const baseJobs = analyticsScopeJobs;
     if (baseJobs.length === 0) {
       return { entryPct: 25, midPct: 45, seniorPct: 30, entryCount: 25, midCount: 45, seniorCount: 30 };
     }
@@ -1808,7 +1842,7 @@ export function TalentPulseDashboard({
       midCount: mid,
       seniorCount: senior,
     };
-  }, [activeAnalyticsJobs, jobs]);
+  }, [analyticsScopeJobs]);
 
   // Donut chart dataset matching Image 2 (Dark card with vibrant slices)
   const locationSkillsPieData = useMemo(() => {
@@ -1838,7 +1872,7 @@ export function TalentPulseDashboard({
 
   // Point chart dataset matching Image 3 (Minimalist white card with connected points)
   const experienceCurveData = useMemo(() => {
-    const baseJobs = activeAnalyticsJobs.length > 0 ? activeAnalyticsJobs : (jobs.length > 0 ? jobs : []);
+    const baseJobs = analyticsScopeJobs;
     const total = baseJobs.length || 1;
 
     let b0_1 = 0;
@@ -1870,7 +1904,7 @@ export function TalentPulseDashboard({
       { bracket: "8-12 Yrs", count: b8_12, pct: Math.round((b8_12 / total) * 100) },
       { bracket: "12+ Yrs", count: b12_plus, pct: Math.round((b12_plus / total) * 100) },
     ];
-  }, [activeAnalyticsJobs, jobs]);
+  }, [analyticsScopeJobs]);
 
   // Search submission handler (handles city switching and cross-location filtering)
   const handleSearchSubmit = (e?: React.FormEvent) => {
@@ -1998,8 +2032,13 @@ export function TalentPulseDashboard({
   // Metric counts
   const totalLiveJobs = initialStats?.totalJobs || totalJobsCount || jobs.length;
 
-  // Total count for current view: server-exact count when searching/filtering, otherwise totalLiveJobs
-  const totalDisplayCount = serverTotalCount !== null ? serverTotalCount : (displayJobs.length || totalLiveJobs);
+  // Total count for current view: server-exact count when searching/filtering, otherwise preloaded/total count
+  const totalDisplayCount =
+    serverTotalCount !== null
+      ? serverTotalCount
+      : hasActiveScopeFilter
+      ? displayJobs.length
+      : displayJobs.length || totalLiveJobs;
   const totalPages = Math.max(1, Math.ceil(totalDisplayCount / PAGE_SIZE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
   const startIndex = (safeCurrentPage - 1) * PAGE_SIZE;
@@ -2107,8 +2146,7 @@ export function TalentPulseDashboard({
     }
     if (selectedCity && selectedCity !== "All India") {
       params.set("city", selectedCity);
-    }
-    if (selectedState) {
+    } else if (selectedState) {
       params.set("state", selectedState.name);
     }
     if (selectedSourceFilter && selectedSourceFilter !== "all") {
@@ -3259,7 +3297,18 @@ export function TalentPulseDashboard({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {displayJobs.length === 0 ? (
+              {isServerLoading && currentPaginatedJobs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 px-4 text-center">
+                    <div className="max-w-md mx-auto space-y-2">
+                      <RefreshCw className="w-7 h-7 text-indigo-500 mx-auto animate-spin" />
+                      <p className="text-sm font-bold text-slate-700">
+                        Loading live openings{selectedCity !== "All India" ? ` in ${selectedCity}` : ""}...
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              ) : currentPaginatedJobs.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 px-4 text-center">
                     <div className="max-w-md mx-auto space-y-2">
@@ -3376,13 +3425,13 @@ export function TalentPulseDashboard({
         </div>
 
         {/* Page Navigation Controls (Navigates to Next / Prev Page instead of expanding on same page) */}
-        {displayJobs.length > 0 && (
+        {currentPaginatedJobs.length > 0 && totalDisplayCount > 0 && (
           <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4" id="table-pagination-bar">
             {/* Results count text */}
             <div className="text-xs font-semibold text-slate-600">
               Showing <span className="font-bold text-slate-900">{startIndex + 1}</span> to{" "}
               <span className="font-bold text-slate-900">{endIndex}</span> of{" "}
-              <span className="font-bold text-slate-900">{displayJobs.length.toLocaleString()}</span> jobs
+              <span className="font-bold text-slate-900">{totalDisplayCount.toLocaleString()}</span> jobs
             </div>
 
             {/* Pagination Buttons */}
