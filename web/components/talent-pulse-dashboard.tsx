@@ -2155,6 +2155,12 @@ export function TalentPulseDashboard({
     if (selectedExpFilter && selectedExpFilter !== "all") {
       params.set("experience", selectedExpFilter);
     }
+    if (searchQuery.trim()) {
+      params.set("q", searchQuery.trim());
+    }
+    if (selectedSkillFilter) {
+      params.set("skill", selectedSkillFilter);
+    }
 
     const exportUrl = `/api/scraper/export?${params.toString()}`;
     const a = document.createElement("a");

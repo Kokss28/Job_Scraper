@@ -64,7 +64,7 @@ export function invalidateJobsCache(): void {
   cachedSourceBreakdowns.clear();
 }
 
-function applyValidCollectedAtFilter(query: any, cutoff?: string | null): any {
+export function applyValidCollectedAtFilter(query: any, cutoff?: string | null): any {
   let q = query.neq("collected_at", "Not Specified");
   if (cutoff) {
     // Only compare ISO-8601 dates ('20...') so lexicographical filtering never leaks non-date strings
