@@ -24,8 +24,15 @@ UNRELATED_ROLES = {
         "sourcing specialist", "headhunter", "hrbp"
     },
     "marketing": {
-        "seo", "content writer", "copywriter", "digital marketing",
-        "social media", "growth marketing", "graphic designer", "brand manager"
+        "seo", "sem", "ppc", "google ads", "meta ads",
+        "content writer", "content marketing", "copywriter",
+        "digital marketing", "digital marketer", "social media",
+        "growth marketing", "performance marketing", "email marketing",
+        "brand manager",
+    },
+    "design": {
+        "graphic designer", "ui designer", "ux designer",
+        "ui ux", "product designer", "visual designer",
     },
     "operations_finance": {
         "accountant", "accounting", "auditor", "chartered accountant",
@@ -49,6 +56,62 @@ TECH_LANGUAGE_MAP = {
     "devops": {"devops", "sre", "site reliability", "kubernetes", "docker", "sysadmin", "infrastructure"},
     "qa": {"qa", "sdet", "test engineer", "automation tester", "manual tester", "quality assurance"},
 }
+
+# Meaningful 2-letter role abbreviations preserved during token matching
+SHORT_MEANINGFUL_TOKENS = {"qa", "ui", "ux", "ai", "ml", "bi"}
+
+# Specialized domain query requirements: when the query targets one of these domains,
+# require at least one matching domain-specific keyword in the job title to avoid generic-noun false positives
+# (e.g. "Mechanical Engineer" matching "qa engineer" or "Interior Designer" matching "ui designer").
+DOMAIN_QUERY_REQUIREMENTS = [
+    {
+        "query_terms": {
+            "qa", "sdet", "tester", "test engineer", "automation tester",
+            "automation test", "manual tester", "quality assurance",
+        },
+        "title_terms": {
+            "qa", "sdet", "test", "testing", "tester", "quality assurance",
+            "test automation", "automation test", "selenium", "playwright",
+            "cypress", "appium",
+        },
+    },
+    {
+        "query_terms": {
+            "cyber security", "cybersecurity", "soc analyst", "information security",
+            "network security", "penetration tester", "ethical hacker", "application security",
+        },
+        "title_terms": {
+            "cyber", "cybersecurity", "information security", "network security",
+            "application security", "cloud security", "security analyst", "security engineer",
+            "security architect", "security operations", "soc", "infosec", "penetration",
+            "pentest", "ethical hacker", "vulnerability", "siem", "iam", "appsec", "netsec",
+        },
+    },
+    {
+        "query_terms": {
+            "ui", "ux", "ui ux", "product designer", "interaction designer",
+            "figma designer", "ux researcher", "visual designer",
+        },
+        "title_terms": {
+            "ui", "ux", "user interface", "user experience", "product designer",
+            "interaction", "figma", "wireframe", "prototype", "visual designer",
+            "web designer", "graphic",
+        },
+    },
+    {
+        "query_terms": {
+            "digital marketing", "digital marketer", "seo", "sem", "ppc",
+            "social media", "performance marketing", "content marketing",
+            "growth marketing", "email marketing", "copywriter", "content writer",
+        },
+        "title_terms": {
+            "marketing", "marketer", "seo", "sem", "ppc", "social media",
+            "content marketing", "content writer", "content strategist", "copywriter",
+            "growth", "performance", "google ads", "meta ads", "brand manager",
+            "email",
+        },
+    },
+]
 
 ROLE_FAMILIES = {
     "developer": {
@@ -237,9 +300,20 @@ def is_job_role_relevant(
             break
 
     # -------------------------------------------------------------------------
+    # 4b. SPECIALIZED DOMAIN REQUIREMENTS (QA, Cyber Security, UI/UX, Marketing)
+    # -------------------------------------------------------------------------
+    for rule in DOMAIN_QUERY_REQUIREMENTS:
+        if any(_has_word(clean_query, q_term) for q_term in rule["query_terms"]):
+            return any(_has_word(clean_title, t_term) for t_term in rule["title_terms"])
+
+    # -------------------------------------------------------------------------
     # 5. TOKEN OVERLAP FALLBACK
     # -------------------------------------------------------------------------
-    query_tokens = [t for t in clean_query.split() if len(t) > 2 and t not in {"and", "for", "the", "with"}]
+    query_tokens = [
+        t for t in clean_query.split()
+        if (len(t) > 2 or t in SHORT_MEANINGFUL_TOKENS)
+        and t not in {"and", "for", "the", "with"}
+    ]
     if not query_tokens:
         return True
 

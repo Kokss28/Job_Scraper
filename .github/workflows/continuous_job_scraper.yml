@@ -18,6 +18,9 @@ on:
           - '1: Python Development'
           - '2: Java Development'
           - '3: Cloud & DevOps'
+          - '4: QA & Cyber Security'
+          - '5: UI & UX Designing'
+          - '6: Digital Marketing'
       dry_run:
         description: 'Dry run only (verify schedule without web scraping)'
         required: false
@@ -71,14 +74,8 @@ jobs:
           fi
 
           SLOT_CHOICE="${{ github.event.inputs.slot }}"
-          if [ "$SLOT_CHOICE" = "0: Data & Analytics" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --slot 0"
-          elif [ "$SLOT_CHOICE" = "1: Python Development" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --slot 1"
-          elif [ "$SLOT_CHOICE" = "2: Java Development" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --slot 2"
-          elif [ "$SLOT_CHOICE" = "3: Cloud & DevOps" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --slot 3"
+          if [[ "$SLOT_CHOICE" =~ ^[0-6]: ]]; then
+            EXTRA_ARGS="$EXTRA_ARGS --slot ${SLOT_CHOICE%%:*}"
           fi
 
           echo "Executing Automated Rolling Domain Harvester with args: $EXTRA_ARGS"

@@ -1,11 +1,14 @@
 """
 Automated 4-Hour Rolling Domain Extractor & Cron Runner.
 
-Defines the 4 target domains and executes rolling extractions based on the hourly schedule:
-- Slot 0 (Hours 0, 4, 8, 12, 16, 20): Data & Analytics
-- Slot 1 (Hours 1, 5, 9, 13, 17, 21): Python Development
-- Slot 2 (Hours 2, 6, 10, 14, 18, 22): Java Development
-- Slot 3 (Hours 3, 7, 11, 15, 19, 23): Cloud & DevOps
+Defines the 7 target domains and executes rolling extractions based on sequential rotation:
+- Slot 0: Data & Analytics
+- Slot 1: Python Development
+- Slot 2: Java Development
+- Slot 3: Cloud & DevOps
+- Slot 4: QA & Cyber Security
+- Slot 5: UI & UX Designing
+- Slot 6: Digital Marketing
 
 Features:
 - Time window: Last 24 Hours for reliable gapless coverage across Naukri, LinkedIn, and Indeed.
@@ -41,7 +44,7 @@ DOMAIN_SLOTS: List[Dict[str, Any]] = [
     {
         "slot": 0,
         "name": "Data & Analytics",
-        "hours": [0, 4, 8, 12, 16, 20],
+        "hours": [0, 7, 14, 21],
         "keywords": "data analyst, data scientist, data engineer, business analyst, power bi",
         "freshness": 24.0,
         "description": "All data-related roles, BI reporting, analytics, and data engineering",
@@ -49,7 +52,7 @@ DOMAIN_SLOTS: List[Dict[str, Any]] = [
     {
         "slot": 1,
         "name": "Python Development",
-        "hours": [1, 5, 9, 13, 17, 21],
+        "hours": [1, 8, 15, 22],
         "keywords": "python developer, python backend, django developer, fastapi developer",
         "freshness": 24.0,
         "description": "Python core, backend web frameworks, APIs, and microservices",
@@ -57,7 +60,7 @@ DOMAIN_SLOTS: List[Dict[str, Any]] = [
     {
         "slot": 2,
         "name": "Java Development",
-        "hours": [2, 6, 10, 14, 18, 22],
+        "hours": [2, 9, 16, 23],
         "keywords": "java developer, full stack java, spring boot developer, core java",
         "freshness": 24.0,
         "description": "Java enterprise, Spring Boot ecosystem, and Full Stack Java engineering",
@@ -65,15 +68,45 @@ DOMAIN_SLOTS: List[Dict[str, Any]] = [
     {
         "slot": 3,
         "name": "Cloud & DevOps",
-        "hours": [3, 7, 11, 15, 19, 23],
+        "hours": [3, 10, 17],
         "keywords": "cloud engineer, aws devops, azure engineer, kubernetes developer",
         "freshness": 24.0,
         "description": "Cloud infrastructure (AWS/Azure/GCP), CI/CD pipelines, and Kubernetes",
+    },
+    {
+        "slot": 4,
+        "name": "QA & Cyber Security",
+        "hours": [4, 11, 18],
+        "keywords": "qa engineer, automation test engineer, sdet, cyber security analyst, soc analyst",
+        "freshness": 24.0,
+        "description": "Quality assurance, test automation, cyber security operations, and security engineering",
+    },
+    {
+        "slot": 5,
+        "name": "UI & UX Designing",
+        "hours": [5, 12, 19],
+        "keywords": "ui ux designer, ui designer, ux designer, product designer",
+        "freshness": 24.0,
+        "description": "User interface design, user experience research, Figma prototyping, and product design",
+    },
+    {
+        "slot": 6,
+        "name": "Digital Marketing",
+        "hours": [6, 13, 20],
+        "keywords": "digital marketing, seo specialist, social media marketing, performance marketing, content marketing",
+        "freshness": 24.0,
+        "description": "SEO, paid acquisition, performance campaigns, social media, and content marketing",
     },
 ]
 
 
 STATE_FILE = ROOT_DIR / ".cache" / "rolling_state.json"
+
+GENERIC_TITLE_TOKENS = {
+    "developer", "engineer", "analyst", "lead", "senior", "jr", "sr",
+    "backend", "full", "stack", "designer", "specialist", "executive",
+    "manager", "associate", "intern", "test", "marketing",
+}
 
 
 def log(msg: str):
@@ -82,13 +115,13 @@ def log(msg: str):
 
 
 def get_slot_for_hour(hour: int) -> Dict[str, Any]:
-    """Returns the domain config for a given hour using modulo 4."""
-    slot_index = hour % 4
+    """Returns the domain config for a given hour using modulo over all slots."""
+    slot_index = hour % len(DOMAIN_SLOTS)
     return DOMAIN_SLOTS[slot_index]
 
 
 def keyword_to_slot(kw: str) -> Optional[int]:
-    """Matches a search keyword string to its corresponding domain slot index (0, 1, 2, or 3)."""
+    """Matches a search keyword string to its corresponding domain slot index."""
     if not kw:
         return None
     import re
@@ -101,14 +134,14 @@ def keyword_to_slot(kw: str) -> Optional[int]:
             if sk in kw_clean or kw_clean in sk:
                 return config["slot"]
 
-    # 2. Significant token matching (e.g. django, fastapi, kubernetes, aws, azure)
+    # 2. Significant token matching (e.g. django, fastapi, kubernetes, sdet, soc, seo, ui, ux)
     tokens = [t.strip() for t in re.split(r"[\s,\-/]+", kw_clean) if t.strip()]
     for config in DOMAIN_SLOTS:
         slot_kws = [k.strip().lower() for k in config["keywords"].split(",")]
         for sk in slot_kws:
             sk_tokens = [t.strip() for t in re.split(r"[\s,\-/]+", sk) if t.strip()]
             for t in tokens:
-                if t in ("developer", "engineer", "analyst", "lead", "senior", "jr", "sr", "backend", "full", "stack"):
+                if t in GENERIC_TITLE_TOKENS:
                     continue
                 if t in sk_tokens:
                     return config["slot"]
@@ -116,7 +149,7 @@ def keyword_to_slot(kw: str) -> Optional[int]:
 
 
 def _extract_slot_from_history_run(run: Dict[str, Any]) -> Optional[int]:
-    """Extract a valid domain slot (0-3) from an extraction history entry."""
+    """Extract a valid domain slot (0..N-1) from an extraction history entry."""
     if not isinstance(run, dict):
         return None
 
@@ -126,9 +159,11 @@ def _extract_slot_from_history_run(run: Dict[str, Any]) -> Optional[int]:
 
     import re
     slot_raw = str(run.get("Slot") or "").strip()
-    match = re.search(r"\b([0-3])\b", slot_raw)
+    match = re.search(r"\b(\d+)\b", slot_raw)
     if match:
-        return int(match.group(1))
+        slot_num = int(match.group(1))
+        if 0 <= slot_num < len(DOMAIN_SLOTS):
+            return slot_num
 
     domain_name = str(run.get("Domain") or "").strip().lower()
     if domain_name:
@@ -200,7 +235,7 @@ def detect_last_harvested_slot() -> Optional[int]:
             with open(STATE_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 last_slot = data.get("last_completed_slot")
-                if last_slot is not None and 0 <= last_slot <= 3:
+                if last_slot is not None and 0 <= last_slot < len(DOMAIN_SLOTS):
                     log(f"Local state file matches completed Slot {last_slot} ({DOMAIN_SLOTS[last_slot]['name']})")
                     return last_slot
         except Exception:
@@ -225,16 +260,17 @@ def save_completed_slot(slot: int):
 
 def get_next_rotation_slot() -> int:
     """
-    Determines next sequential slot: 0 -> 1 -> 2 -> 3 -> 0...
-    If no history is found, falls back to UTC hour % 4.
+    Determines next sequential slot across all configured domains (0 -> 1 -> ... -> N-1 -> 0).
+    If no history is found, falls back to clock hour % len(DOMAIN_SLOTS).
     """
+    total_slots = len(DOMAIN_SLOTS)
     last_slot = detect_last_harvested_slot()
     if last_slot is not None:
-        next_slot = (last_slot + 1) % 4
+        next_slot = (last_slot + 1) % total_slots
         log(f"Sequential Rotation: Last completed slot was {last_slot} ({DOMAIN_SLOTS[last_slot]['name']}) -> Next slot: {next_slot} ({DOMAIN_SLOTS[next_slot]['name']})")
         return next_slot
 
-    fallback_slot = datetime.now().hour % 4
+    fallback_slot = datetime.now().hour % total_slots
     log(f"No prior run detected. Fallback to clock hour {datetime.now().hour} -> Slot {fallback_slot} ({DOMAIN_SLOTS[fallback_slot]['name']})")
     return fallback_slot
 
@@ -306,9 +342,11 @@ def execute_extraction(
 
 
 def run_daemon_loop(sources: str = "LinkedIn,Naukri,Indeed", location: str = "India", enable_details: bool = False):
-    """Runs continuously, cycling through domains 0 -> 1 -> 2 -> 3 -> 0 ... every hour."""
+    """Runs continuously, cycling sequentially through all configured domains."""
+    total_slots = len(DOMAIN_SLOTS)
+    cycle_names = " -> ".join(s["name"] for s in DOMAIN_SLOTS)
     log("Starting Continuous 24/7 Automated Rolling Domain Scraper...")
-    log("Cycle: Data Analytics (Hr 1) -> Python (Hr 2) -> Java (Hr 3) -> Cloud (Hr 4) -> Repeat")
+    log(f"Cycle: {cycle_names} -> Repeat")
     log("Press Ctrl+C to terminate the daemon at any time.\n")
 
     while True:
@@ -318,7 +356,7 @@ def run_daemon_loop(sources: str = "LinkedIn,Naukri,Indeed", location: str = "In
 
         execute_extraction(domain_config, sources=sources, location=location, enable_details=enable_details)
 
-        upcoming_slot = (domain_config["slot"] + 1) % 4
+        upcoming_slot = (domain_config["slot"] + 1) % total_slots
         upcoming_domain = DOMAIN_SLOTS[upcoming_slot]
         log(f"Sleeping 1 Hour (3600s). Next domain in queue: Slot {upcoming_slot} ({upcoming_domain['name']})...\n")
         try:
@@ -329,19 +367,20 @@ def run_daemon_loop(sources: str = "LinkedIn,Naukri,Indeed", location: str = "In
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Automated 4-Hour Rolling Domain Extractor")
+    parser = argparse.ArgumentParser(description="Automated Rolling Domain Extractor")
+    slot_summary = ", ".join(f"{s['slot']}={s['name']}" for s in DOMAIN_SLOTS)
     parser.add_argument(
         "--slot",
         type=int,
-        choices=[0, 1, 2, 3],
+        choices=list(range(len(DOMAIN_SLOTS))),
         default=None,
-        help="Explicitly run a specific slot (0=Data, 1=Python, 2=Java, 3=Cloud). If omitted, uses current hour.",
+        help=f"Explicitly run a specific slot ({slot_summary}). If omitted, uses sequential rotation.",
     )
     parser.add_argument(
         "--domain",
         type=str,
         default=None,
-        help="Select slot by domain name (e.g. data, python, java, cloud).",
+        help="Select slot by domain name or keyword (e.g. data, python, java, cloud, qa, cyber, ui, ux, marketing).",
     )
     parser.add_argument(
         "--daemon",
@@ -404,7 +443,7 @@ def main():
                 selected_config = s
                 break
         if not selected_config:
-            log(f"Error: No domain slot matching '{args.domain}'. Options: data, python, java, cloud.")
+            log(f"Error: No domain slot matching '{args.domain}'. Options: data, python, java, cloud, qa, cyber, ui, ux, marketing.")
             sys.exit(1)
     else:
         # Intelligent Sequential Rotation (Supabase Cloud + state tracker)

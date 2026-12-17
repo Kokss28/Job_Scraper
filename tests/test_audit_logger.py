@@ -65,6 +65,18 @@ def test_detect_domain_from_keywords():
     assert domain == "Cloud & DevOps"
     assert slot == 3
 
+    domain, slot = detect_domain_from_keywords(["qa engineer", "soc analyst"])
+    assert domain == "QA & Cyber Security"
+    assert slot == 4
+
+    domain, slot = detect_domain_from_keywords(["ui ux designer", "product designer"])
+    assert domain == "UI & UX Designing"
+    assert slot == 5
+
+    domain, slot = detect_domain_from_keywords(["digital marketing", "seo specialist"])
+    assert domain == "Digital Marketing"
+    assert slot == 6
+
     # Fallback
     domain, slot = detect_domain_from_keywords([])
     assert domain == "General Extraction"

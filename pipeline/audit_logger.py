@@ -73,6 +73,31 @@ DOMAIN_DEFINITIONS = [
         "name": "Cloud & DevOps",
         "keywords": ["cloud engineer", "aws devops", "azure engineer", "kubernetes", "devops", "cloud", "aws", "gcp"],
     },
+    {
+        "slot": 4,
+        "name": "QA & Cyber Security",
+        "keywords": [
+            "qa engineer", "automation test engineer", "manual tester", "software tester",
+            "sdet", "quality assurance", "cyber security", "cybersecurity", "soc analyst",
+            "penetration tester", "information security",
+        ],
+    },
+    {
+        "slot": 5,
+        "name": "UI & UX Designing",
+        "keywords": [
+            "ui ux designer", "ui/ux", "ui designer", "ux designer",
+            "product designer", "ux researcher", "figma designer", "interaction designer",
+        ],
+    },
+    {
+        "slot": 6,
+        "name": "Digital Marketing",
+        "keywords": [
+            "digital marketing", "seo specialist", "seo executive", "social media marketing",
+            "performance marketing", "content marketing", "growth marketing", "sem", "ppc",
+        ],
+    },
 ]
 
 # History CSV Columns
